@@ -1,0 +1,165 @@
+# Engineering status
+
+Latest work: [5 October visual candidate](production/UI_CANDIDATE_STATUS.md). The Windows UI and popup now use symbols, concise labels, selection → place → note diagrams and expandable details. [Current illustrated guide](../output/ui/BeamKeep-Visual-Guide.html). The rebuilt unsigned installer has SHA-256 fb6d5eed139c0c09f0acdeba8f794a9a250c77be4a94444fce1e1d1385552fb6. Application regression checks, rendered popup fixtures, Windows UI observations and packaged-host smoke passed within their stated scope; beta/production qualification remains withheld. [Next milestone and journal risk](production/PRIVATE_BETA_CANDIDATE.md). The 3 October entry and older records below describe historical candidates.
+
+Latest production work is recorded in [3 October implementation status](production/IMPLEMENTATION_STATUS.md): authenticated recovery across all write modes, operation-ID-only Check last save, independently rechecked browser/replay fixes, SDK/runtime servicing, locked restores and exact-artifact release gates. Final suite: 43 core, 146 Windows and 31 extension checks (220 total), plus promotion/verifier assertions. The 416-file matched package/installer is verified; unsigned installer SHA-256 `b6c34d26269a74ff248d5426c80939d31601d955cf3d699d8a9054071c59938e`. Alpha artifact gates pass; beta/RC/production are not qualified. Computer Use ended the new live attempt because the browser URL could not be verified confidently. Original settings were restored at revision 12, with synthetic notes retained. Details and remaining experiments are in the linked record; older entries below are historical.
+
+## Objective
+
+Build, independently audit, harden, package, ship and verify BeamKeep V1. Shipping and production distribution are not complete.
+
+## Current cycle
+
+- Bootstrap a repository-local .NET 10 SDK and reproducible build.
+- Build the first Chrome/Edge -> native host -> configured Markdown destination create-new slice.
+- Develop browser and core concurrently, then obtain blind audits.
+
+## Evidence classification
+
+FACT: workspace was empty at initial inspection. System dotnet host exists but no SDK was listed. Node 24.16.0 and npm 11.13.0 are available.
+
+OPEN: real browser registration, Obsidian observation, append concurrency, OneDrive, Obsidian Sync, signing, store identities and public distribution.
+
+## Release status
+
+Not shipped. No compatibility or security audit has passed yet.
+
+## Evidence update — 2026-09-08
+
+- Latest automated results: 22 core, 27 Windows integration, and 4 extension protocol checks passed. Host/WPF builds completed with zero warnings/errors; extension build passed.
+- Updated unsigned self-contained developer package created at artifacts/package/BeamKeep. Not a production release.
+- Per-user developer Native Messaging registration executed for Chrome and Edge; real browser capture remains unverified.
+- Independent filesystem auditor authored .audit-filesystem-current/Program.cs but hit a usage limit before completing review. Primary agent corrected raw-string interpolation syntax and executed it: all 16 checks passed. Coverage includes existing file/hardlink preservation, junction refusal, replaced-folder identity, configuration immutability, and malformed-message privacy. This is probe evidence, not independent audit approval.
+- Chrome for Testing 152.0.7977.82 archive verified against the official HTTPS object checksum. Launch failed with repeated GPU/network child-process crashes (GPU exit -1073741790), including a software-rendering retry. Browser sandbox was not disabled. Logs: .cache/chrome-launch.log and .cache/chrome-launch-software.log.
+- Next: resolve browser launch environment, exercise real settings onboarding and browser capture, complete independent audits, implement recovery/append, and continue compatibility/release work.
+
+## Capture validation repair — 2026-09-08
+
+Browser capture now checks the current host text/byte, title, URL, UUID, timestamp and control-character limits before sending. Removed the misleading 500 KB message. Opaque frame provenance is accepted for the host's fallback routing policy. Keyboard invocation now explains busy/pending states. Pending chooser data has a two-minute timer while the worker is alive (worker termination also discards its memory); browser lifecycle behavior still requires real-browser tests.
+
+Validation: five extension protocol tests passed, including host-limit and opaque-frame regressions; TypeScript/bundle build passed. No new browser compatibility claim. These are current slice limits, not a permanent product scope decision.
+
+## Browser lifecycle regression coverage — 2026-09-08
+
+Added extension/test/lifecycle.test.mjs, executing the bundled background worker in a fresh VM with mocked Chrome events, native ports and a deterministic clock. Five behavioral cases pass: disconnect never retries; timeout ignores late confirmation; chooser expiry prevents delivery; valid choices preserve operation identity while untrusted senders cannot choose; cancellation prevents later delivery. All ten extension tests pass. These tests cover worker logic, not actual browser service-worker suspension or Native Messaging platform behavior; Chrome/Edge end-to-end verification remains required.
+
+## Native framing hardening — 2026-09-08
+
+NativeSession now clears the allocated message buffer when the input body is truncated or its read throws, as well as after parsing. Added regressions for truncated prefixes/bodies, invalid UTF-8, nested duplicate/unknown fields, and unchanged destination after malformed frames. Integrated test.ps1 completed successfully: 22 core checks, 37 Windows integration checks, 10 extension tests. Buffer cleanup is source-reviewed; these tests verify failure/write behavior, not a managed-memory forensic guarantee. Developer package must be refreshed before testing this host change through a browser.
+
+## Artifact integrity repair — 2026-09-08
+
+Required projects and extension inputs now fail explicitly when absent. Refreshed build, tests (22 core / 37 Windows / 10 extension) and self-contained developer package passed. Fixed stale checksum-manifest self-inclusion. New verifier exposed missing localized runtime subdirectories in the original inventory; recursive hashing now covers them. Verified all 411 actual package files. Synthetic altered-content detection passed before recursive expansion. Package remains unsigned; integrity checks are not production release approval.
+
+## Configuration size consistency — 2026-09-08
+
+ConfigurationStore.Save now serializes and checks the same 1 MiB limit enforced by Load before creating/replacing configuration files. This prevents saving settings that the next process cannot read. Regression checks prove oversized saves are refused and existing bytes/revision remain unchanged and readable. Windows integration checks: 39 passed; core checks: 22 passed. Host package requires refresh for this source change.
+
+## Packaged native-host process smoke — 2026-09-08
+
+Added scripts/smoke-native-host.ps1 and ran it against artifacts/package/BeamKeep/BeamKeep.Host.exe. Passed actual-process binary handshake with request correlation and clean stdout/stderr, unapproved-origin exit 2 with no output, and truncated request termination with no response. Uses redirected binary streams, a bounded 10-second process timeout, and no capture delivery or user note access. This validates packaged process startup/protocol behavior, not Chrome/Edge integration. The package predates the configuration-size source repair, which still needs inclusion in the next package refresh.
+
+## Desktop destination check — 2026-09-08
+
+Added a Check destination button that reopens and validates the configured folder through SafeVault.Authorize, then compares both authorized identities. It performs no note write and explicitly does not claim write permission or remote synchronization. Replacement/unavailability responses give corrective steps. Settings-save errors now distinguish oversized/invalid configuration from storage failures. WPF runtime UX/accessibility verification remains pending; this feature is not independently audited.
+
+## Routing configuration consistency — 2026-09-08
+
+ConfigurationStore rejects invalid hostnames and empty/duplicate rule IDs before replacing settings. The desktop editor and settings store now use the routing engine's hostname validation, removing divergent domain checks. Three regressions verify bad rules cannot replace the saved configuration. Integrated results: 22 core checks, 42 Windows checks, 10 extension tests passed. WPF build also passed. Independent review/runtime UI verification and package refresh remain required.
+
+## Capture feedback — 2026-09-08
+
+Successful capture no longer automatically opens the extension popup; badge/title retain confirmation. Empty destination lists and SETUP_REQUIRED now explain that the user should add a destination in BeamKeep and recapture, with no save claimed. Two added worker regressions pass; all 12 extension tests and TypeScript/bundle build passed. Real-browser focus/accessibility behavior remains unverified.
+
+## Popup progress completion — 2026-09-08
+
+Popup opened during saving now requests status every 250 ms only until completion, keeping controls disabled while saving. No capture resend is used. A bundled-popup VM regression verifies saving-to-confirmed display, control state, stopping refresh, and status-only requests. All 13 extension tests and TypeScript/bundle build passed. This is simulated DOM/event evidence; actual browser popup behavior remains pending.
+
+## Developer onboarding documentation — 2026-09-08
+
+README now documents actual build/test/package/check scripts, per-user registration, unpacked extension directory, fixed development ID, destination setup, result semantics, recovery and unregister. Browser development installation steps checked against official Chrome and Edge documentation linked in README. Desktop browser page updated to match. WPF build passed with zero warnings/errors. This repairs missing/misleading instructions; real user onboarding is still unverified and not release-ready.
+
+## Append source identity foundation — 2026-09-08
+
+Added destination-neutral SourceIdentity v1 using the existing HTTP(S) normalizer, fragment exclusion and a domain-separated SHA-256 key. Preserves scheme, path case, query values/order; does not strip tracking parameters or resolve redirects. Original capture URL remains provenance. Seven new regressions pass (29 core checks total). This primitive is not wired to delivery yet and does not make append available. Next append obligations: managed-file ownership, operation replay checks, exclusive handle/write verification, bounded file sizes, partial/unknown crash semantics, and independent audit. Source URL frame/page selection must be explicit at integration.
+
+## Managed append-note format candidate — 2026-09-08
+
+ManagedNoteFormat defines a versioned source header and length-delimited capture blocks with operation IDs, SHA-256 checksums and completion markers. Parser is bounded at 16 MiB per note and 2 MiB per block; rejects truncation, repeated IDs, altered bytes and unrelated content. Five new Windows regressions passed (47 Windows checks, 29 core checks). Not wired into delivery. Checksums are alteration detection, not authentication; authorization remains a filesystem concern. Current candidate refuses edited managed blocks, preserving files by refusing mutation; user-edit UX, recovery, concurrent writers, disk failure and independent review remain required before enabling append.
+
+## Experimental filesystem append — 2026-09-08
+
+SafeVault.Append now uses pinned destination handles, a digest-only managed filename, exclusive OPEN_ALWAYS file access, reparse/hardlink checks, full managed-format validation, replay refusal, bounded size and flush/readback verification. Original bytes remain unchanged on validation/replay/lock failures. Partial status is returned after a mutation begins and an error occurs. Six integration checks pass: initial creation, second append, two intact operations, unchanged replay, locked-file rejection, edited-file preservation. Integrated totals: 29 core / 53 Windows / 13 extension passed. Not connected to NativeSession or desktop mode selection yet. Multi-process racing, crash/disk-failure injection, hardlink attack against append, recovery, user-edit UX, real Obsidian interaction and blind audit remain required. No production append claim.
+
+## Append concurrency and hardlink regressions — 2026-09-08
+
+Added 12 competing task writers against one source note; completed file operation IDs exactly matched confirmed receipts, with other outcomes limited to busy rejection. Added a pre-existing hardlink to a synthetic outside sentinel; append refused it and preserved target bytes. Four new checks passed (57 Windows / 29 core). This is one-process task concurrency, not multi-process or crash validation. Append remains experimental and not connected to browser delivery.
+
+## Native append integration — 2026-09-08
+
+NativeSession now delivers mode=append configurations using SourceIdentity and SafeVault.Append. Create remains default. Identity uses frame URL when present, otherwise page URL; opaque frames are explicitly rejected for append. Four new integration regressions pass: configured delivery, second source capture, fragment grouping, and opaque-frame rejection. Windows checks: 61, core: 29. Independent append audit requested and running. Desktop mode selection, packaged/browser testing and failure/recovery gates remain unfinished; this is experimental development behavior.
+
+## Append audit and refreshed developer package — 2026-09-23
+
+Independent blind append review in docs/audits/append-review.md found no reproducible defect in SafeVault, managed-note format, native routing or source identity. Its linked-source probe ran 400 concurrent attempts over 20 rounds; all 52 confirmed operation IDs were present, while other requests reported busy. Replay, unrelated-edit preservation and invalid keys were checked. The report explicitly excludes crashes, power loss, disk full/device failure, malicious filesystem races and cross-process concurrency. Reviewed source hashes match current SafeVault.cs, ManagedNoteFormat.cs, NativeSession.cs and SourceIdentity.cs.
+
+Desktop destination setup now offers create (default) and append-per-source (experimental). Current integrated run passed 29 core checks, 61 Windows checks and 13 extension tests; Debug builds passed with zero warnings/errors. Release developer package was refreshed, all 411 files verified, and packaged host passed handshake, unapproved-origin and truncated-request process smoke checks. This remains an unsigned developer build. Chrome/Edge capture, live WPF onboarding, Obsidian observation/sync compatibility, append crash/disk failure, accessibility, performance, production installer/signing/distribution and post-release smoke are unverified.
+
+Repository and packaged README were aligned, then package.ps1 was rerun. Final package check again verified all 411 files; packaged-host handshake, origin-denial and truncated-frame smoke checks passed after the final package refresh.
+
+## Installer lifecycle hardening — 2026-09-23
+
+Closed the blind installer review's actionable findings: first install now refuses package-file collisions; setup checks direct and Edge-fallback host registrations across user/machine hives and registry views; ARP cleanup preserves unrelated values/subkeys; and uninstall refuses to proceed while BeamKeep is running or any installed package file cannot be opened exclusively. It deletes only inventoried package files and generated host files, verifies removal before clearing owned registrations, and removes only empty package directories. The lifecycle smoke no longer reports a skipped conflict test as success and now covers these refusal and preservation cases.
+
+The first full lifecycle run exposed a Windows PowerShell 5.1 JSON-array shape difference in the uninstall readiness check: it treated all package filenames as one path and returned generic exit 13. The readiness script now reads the JSON as one input object and normalizes the legacy array shape. Direct PowerShell 5.1 checks returned 0 when ready and 12 with a package file locked. The rebuilt installer then passed the full lifecycle smoke, including setup collision/registration/ARP refusals, successful per-user install and host handshake, running-app and locked-file refusal without registry changes, and normal uninstall preserving an unrelated file, ARP data, and user settings.
+
+Integrated tests passed: 29 core, 61 Windows integration, and 13 extension checks. Package integrity verified 416 listed payload files; the packaged-host handshake, unapproved-origin rejection, and truncated-input checks passed. Installer signature state: unsigned 0.1.0-alpha; it is not a production release. A fresh independent blind release review is pending. Real Chrome/Edge capture, Obsidian runtime/sync behavior, OneDrive, performance, accessibility, signing, store distribution, and post-release verification remain unverified.
+
+The README-bearing installer recorded above was superseded by the 2026-09-24 installer-source hardening below.
+
+## Scenario run record — 2026-09-24
+
+The repository test.ps1 harness was rerun for the requested usage-scenario record. It passed 29 Core checks, 61 Windows integration checks, 13 extension logic tests, and both release-promotion assertions. The full case-by-case record is in [SCENARIO_RUN_LOG.md](SCENARIO_RUN_LOG.md). This is synthetic automated coverage, not a screen recording or live Chrome/Edge session. Real browser capture, live Obsidian observation, Sync, and OneDrive remain unverified; the MV3 chooser tests simulate time but do not simulate service-worker termination. The test run emitted a non-failing npm warning about the local allow-scripts config setting.
+
+## Installer follow-up hardening — 2026-09-24
+
+Fresh source review findings were addressed: setup rejects reparse points in the selected install-root ancestry and package directories; first-install collision checks preserve empty package and Start-menu directories; first-install host-manifest failure deletes copied package files and removes a newly created install root without dialogs in silent mode, while preserving a root that pre-existed setup. Uninstall checks install-root ancestry, package directories/files, and reparse attributes before mutation; it verifies shortcut deletion before deleting `Uninstall.exe`, so a late failure leaves the registration and retry path. Package and installer promotion now keeps both prior artifacts until the new pair is promoted and package verification succeeds; a promotion exception rolls back the new artifact and restores available backups.
+
+The expanded final-installer lifecycle smoke passed: colliding file/directory, empty Start-menu folder, and setup junction refusal; controlled failing-manifest rollback for both new and pre-existing empty roots; unowned Chrome and Edge-fallback registration and ARP refusal; per-user install, manifest and native-host handshake; uninstall junction, running-process, locked-file, and late protected-shortcut refusals; late-failure retry; normal uninstall preserving an unrelated file, ARP values/subkeys, and user settings. The harness restored the exact four pre-existing per-user Chrome/Edge development registrations. No installed smoke tree or BeamKeep process remained after completion.
+
+`test.ps1` passed 29 core checks, 61 Windows integration checks, and 13 extension tests. Its new release-promotion regression forced installer promotion to fail after package promotion and verified restoration of the prior matched pair, then verified a successful pair promotion. Final package verification covered 416 listed payload files. The packaged native host passed handshake, unapproved-origin rejection, and truncated-frame process smokes. The final alpha installer is 61,976,879 bytes, SHA-256 `267D52E0A7FFB289D9BC80012E4B7110A53BCBF4CA07A259191CA671E021D72B`, Authenticode `NotSigned`. A fresh independent blind release review is pending. Real Chrome/Edge capture, live Obsidian behavior and sync compatibility, OneDrive behavior, accessibility/performance, signing, store distribution, and post-release verification remain unverified; this remains an unsigned alpha and is not a public production release.
+
+
+## Review and rebuild — 2026-10-02
+
+Reviewed the product contract and the core, Windows delivery/configuration, browser worker/popup, desktop settings and packaging code. See [findings and repair details](REVIEW_REBUILD_2026-10-02.md).
+
+Repairs: session-memory chooser recovery and wall-clock expiry; interrupted delivery restores UNKNOWN without resend; popup expiry/checking refresh without replacing focused choices; guarded settings commits prevent stale-window overwrite and offer Reload saved settings; bounded 256 KiB native responses support all valid Unicode destinations; new profiles use a destination-neutral Markdown adapter while preserving legacy obsidian IDs.
+
+Final build.ps1 and test.ps1 passed: Host and desktop built with zero warnings/errors, extension compiled, 29 core checks, 69 Windows checks, 23 extension tests, and both release-promotion assertions passed. The optional real Chrome session probe failed at launch: GPU process exit -1073741790 and browser exit 3221225477; none of its runtime assertions ran. The browser sandbox was kept enabled. Session-recovery evidence is therefore simulated worker/popup regression evidence, not live Chrome qualification. Earlier note-taking footage remains evidence of synthetic Chrome for Testing capture with the previous extension. No new Edge, Obsidian Sync, OneDrive or production-release claim.
+
+The reviewed source was repackaged successfully. The final package and matching installer were promoted together; all 416 payload checksums verified. Packaged native-host handshake/clean stdout, unapproved-origin refusal and truncated-request termination passed. Rebuilt installer: 61,979,724 bytes, SHA-256 4ba1e7c236f18ed80e313952bfb9d4aa3cc7b8215018924337d9ed694df5872a, Authenticode NotSigned. No installation or public publishing performed; the unchanged installer lifecycle was not rerun in this repair cycle. Restart the desktop app and reload the unpacked extension to use this source revision.
+
+## Existing-note destination feature — 2026-10-02
+
+Implemented the requested destination for an arbitrary existing Markdown note. Windows settings adds “Append to an existing note,” chooses a vault and a UTF-8 `.md` file inside it, shows the selected path, and checks the file without writing it. Domain rules and defaults can route multiple websites into that one note. Local Markdown remains independent of Obsidian.
+
+The new `append-existing` mode preserves existing note bytes, frontmatter, UTF-8 BOM/Unicode and paragraph separation; new blocks follow the existing CRLF convention. Notes remain editable between captures, including editor saves that replace the file at its authorized name. Root/folder identities remain pinned and each opened file must be an ordinary local NTFS file with one link. Missing files are not recreated. Size and encoding failures, hardlinks and note locks are refused before mutation. Managed per-source append retains its prior ownership checks.
+
+Operation reservations are flushed under the guarded local configuration directory before appending. They prevent repeat delivery across native sessions, processes, note rewrites and different existing-note destinations; interrupted reservations produce UNKNOWN rather than another write. Reservations store no capture body, URL or path and persist indefinitely. Browser feedback now explains busy, missing, changed, oversized and non-UTF-8 destinations. See [design and recovery details](EXISTING_NOTE_DESTINATIONS.md).
+
+Tests passed: 29 core, 113 Windows integration, 23 extension, and both release-promotion assertions. New coverage includes actual separate-process writers and competing processes sharing one operation, alongside user edits/replacement, unsafe filenames, encoding, size limits and legacy configuration compatibility. Debug builds passed with zero warnings/errors; release publishing and extension compilation passed. Package promotion succeeded, all 416 payload checksums verified, and the packaged native host passed handshake, origin refusal and truncated-input process checks. An attempted external checksum check while promotion was still running encountered a file lock; the check passed after packaging completed.
+
+Updated unsigned installer: 61,985,074 bytes, SHA-256 `b7a5cf32307723923de671d4e0fd1c61f1e7516a856db4e3ebabcb518d299c69`, Authenticode NotSigned. The rebuilt desktop app was launched for a native settings-screen check. No installer execution or new screen recording was performed in this feature change. Physical power-loss/device-failure and disk-full injection, malicious filesystem races, stable Chrome/Edge qualification and Obsidian Sync/OneDrive compatibility remain unqualified. Earlier walkthrough notes and video evidence were preserved.
+## Design advice refactor and illustrated guide - 2026-10-02
+
+Assessed all 550 numbered items from the four supplied advice documents individually. [Tip-by-tip decisions](design-review/TIP_REVIEW.md) preserve source order, advice/agentic interpretation, agreement or adaptation rationale and related files. [Refactor details](design-review/REFACTOR.md) cover the resulting changes and evidence. Counts: 228 applied/reinforced, 147 adapted with limits, 61 preserved, 20 deferred, 94 not applicable.
+
+The desktop UI now has five workflow-oriented pages, consistent shared controls/focus/labels, conditional destination-mode instructions, inline rule editing, no-write routing previews and guarded settings undo. The monolithic UI is split into page files; ConfigurationEditor separates persistence/state and WriteModes centralizes compatible mode IDs/descriptions. New pages reset scroll position; a populated destination filter remains accessible as the list becomes shorter. The extension popup has the same restrained presentation and clearer status/instructions. Existing native and filesystem protections were retained.
+
+Checks passed: 43 core, 121 Windows integration, 23 extension, plus both release-promotion assertions. Release publishing and extension compilation completed. Final matched package/installer promotion succeeded, all 416 package checksums verified and native-host handshake, origin refusal and truncated-input checks passed. One earlier initial host startup timed out; subsequent checks, including the final package, passed. Latest unsigned alpha installer: 62,017,573 bytes, SHA-256 `4cf3fde11b43385728d72f27a7578db1362d352746a3f97ea13613bda3089046`, Authenticode NotSigned.
+
+The 16-page searchable illustrated guide and matching self-contained HTML are in output/pdf. It includes 12 real screenshots, an app/feature relationship map, setup/use, X/Y routing to folders or one existing note, local receipts, recovery, architecture and explicit future/qualification boundaries. Every rendered page was inspected; final pages match approved renders. Web image decoding, zoom, navigation and widths 1200/720/390 passed. Source content and rebuild/validation scripts are retained.
+
+Five synthetic examples used real NativeSession/local delivery; a sixth used the actual Chrome for Testing extension and packaged host. Obsidian displayed the existing guide log with original content plus X/Y captures. Original app destinations/rules were restored at revision 10 and verified against the backup; guide notes remain in their dedicated vault. Earlier walkthrough video/notes were preserved. No installer execution, public release, new cloud/global-capture feature or broad accessibility/sync qualification was claimed.
+

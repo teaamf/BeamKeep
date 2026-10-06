@@ -1,0 +1,885 @@
+Designing Interfaces: Advice for Autonomous Agentic Development
+A concise extraction of the book's design advice, with an AI-agentic software-development interpretation for every item.
+Source: Jenifer Tidwell, Charles Brewer, and Aynne Valencia, Designing Interfaces: Patterns for Effective Interaction Design, 3rd edition (O'Reilly, 2020).
+Method and scope
+The book does not provide one numbered "tips" list. I therefore treat its named interface patterns as the explicit advice units, and add a limited set of major prescriptive principles from the chapter introductions so important guidance is not lost. Pattern names are retained; all advice text is paraphrased concisely. The "Agentic development" column is my analysis, not the authors' wording. Here, agentic development means autonomous or semi-autonomous AI agents that interpret requirements, design interfaces, edit code, render/run the product, test it, and iterate from evidence.
+Coverage
+122 advice items total: 28 chapter-level principles + 94 named patterns.
+Chapter
+Principles
+Patterns
+Items
+1. Designing for People
+13
+13
+26
+2. Organizing the Content: Information Architecture and Application Structure
+6
+12
+18
+3. Getting Around: Navigation, Signposts, and Wayfinding
+2
+13
+15
+4. Layout of Screen Elements
+3
+8
+11
+5. Visual Style and Aesthetics
+1
+0
+1
+6. Mobile Interfaces
+1
+10
+11
+7. Lists of Things
+0
+10
+10
+8. Doing Things: Actions and Commands
+0
+11
+11
+9. Showing Complex Data
+0
+6
+6
+10. Getting Input from Users: Forms and Controls
+0
+11
+11
+11. User Interface Systems and Atomic Design
+1
+0
+1
+12. Beyond and Behind the Screen
+1
+0
+1
+Chapter 1: Designing for People
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+1
+Principle
+Know your audience
+2
+Design from a concrete understanding of the people who will use the product; you are not the user.
+Essential - an autonomous agent should build a user/context model from requirements, research, analytics, and examples before making UI decisions, and surface uncertainty rather than inventing a generic user.
+2
+Principle
+Treat interaction as a conversation
+2-3
+Give continuous, understandable feedback so users know what the system heard, is doing, and what can happen next.
+Essential - agents should specify observable states for every meaningful action (idle, working, success, error, next step) and verify them in interaction tests.
+3
+Principle
+Match content and functionality to the audience
+3
+Use vocabulary, complexity, freedom, and guidance appropriate to users' knowledge, motivation, and context.
+Strong - an agent should adapt labels, density, defaults, and guidance to the intended audience instead of blindly applying a fashionable UI style.
+4
+Principle
+Design for the expected skill level
+4-5
+Balance learnability for newcomers with efficiency for frequent and expert users.
+Strong - agents should classify likely novice/intermediate/expert usage and provide progressive power such as shortcuts without making basic flows depend on expertise.
+5
+Principle
+Design for user goals, not interface tasks
+6
+Treat the interface as a means to the user's real outcome, not as the goal itself.
+Essential - agentic development should trace each feature to an outcome and remove interaction steps that exist only because of implementation convenience.
+6
+Principle
+Ask why until the real problem is clear
+6-8
+Question requested features repeatedly to uncover the underlying need before designing the solution.
+Essential - requirement agents should separate stated solutions from underlying goals and generate alternatives before committing code.
+7
+Principle
+Solve the right problem before polishing the solution
+6-8
+A well-designed interface is still wrong if it optimizes the wrong task or forces unnecessary work.
+Essential - autonomous agents need an explicit problem-validation gate before optimization, styling, or large implementation work.
+8
+Principle
+Ground design in empirical user research
+8-10
+Use observation, interviews, and quantitative evidence to understand goals, vocabulary, behavior, and context.
+Essential when evidence is available - agents should prefer real user evidence over model priors and mark synthetic personas or simulated feedback as hypotheses.
+9
+Principle
+Use direct observation for discovery
+9
+Observe and interview users in the real context of use to learn what they actually do and why.
+Strong - an agent can analyze recordings, logs, support cases, or field notes, but should not pretend that generated personas are equivalent to direct observation.
+10
+Principle
+Use case studies for depth and extremes
+9
+Study a few representative or extreme users deeply when detailed context matters.
+Useful - agents should use case studies to discover edge conditions and workflows, while avoiding overgeneralizing from a tiny sample.
+11
+Principle
+Use surveys carefully for breadth
+9
+Use well-designed surveys to validate patterns across many users, recognizing that question and sample design matter.
+Conditional - agents may analyze survey data, but survey generation and interpretation should include bias checks, sampling assumptions, and uncertainty.
+12
+Principle
+Use personas to keep design focused
+10
+Turn research into representative user models that keep goals, tasks, and skill levels visible during design.
+Useful - agent workflows can maintain evidence-linked personas as constraints, but should not let fictional details override actual data.
+13
+Principle
+Distinguish design research from marketing research
+10
+Define users primarily by task goals and behaviors, not merely by buyer segments or demographics.
+Strong - agentic systems should optimize product behavior for users' jobs and contexts, while keeping commercial segmentation as separate evidence.
+14
+Pattern
+Safe Exploration
+12
+Let users try things, recover, and back out without disproportionate cost or fear.
+Essential - agents should design destructive actions with undo, cancel, preview, checkpoints, or confirmation proportional to risk, then test recovery paths as first-class behavior.
+15
+Pattern
+Instant Gratification
+13
+Give users a meaningful success experience quickly instead of demanding long setup before value appears.
+Strong - autonomous agents should prioritize the shortest valuable path and defer nonessential configuration; measure time-to-first-success in acceptance tests.
+16
+Pattern
+Satisficing
+14
+Assume users will choose the first option that looks good enough, so make likely successful actions obvious and understandable.
+Strong - agents should optimize default paths and call-to-action clarity rather than expecting users to inspect every option; usability checks should test scan behavior and misselection risk.
+17
+Pattern
+Changes in Midstream
+15
+Allow users to change goals, leave a task, and resume or redirect without losing unnecessary work.
+Essential - agent implementations should preserve state, support re-entry, and avoid workflow traps; test interruption and goal-switch scenarios, not only straight-line completion.
+18
+Pattern
+Deferred Choices
+16
+Postpone nonessential decisions and inputs until they become necessary or the user has enough information.
+Strong - agents should classify fields and decisions as required-now versus deferrable, reducing early friction while validating that deferred choices remain discoverable later.
+19
+Pattern
+Incremental Construction
+17
+Support creation through small edits, continuous feedback, revision, and partial progress rather than one perfect linear pass.
+Essential - this maps directly to agentic development: build small slices, render/run them, inspect evidence, and iterate instead of generating a large UI in one shot.
+20
+Pattern
+Habituation
+18
+Preserve consistent meanings for repeated gestures, shortcuts, and control locations so learned behavior remains reliable.
+Essential - agents should treat established platform and product conventions as contracts; visual or interaction refactors need regression checks for shortcut, gesture, and control consistency.
+21
+Pattern
+Microbreaks
+19
+Design short, resumable activities that deliver value during brief periods of attention and load useful content quickly.
+Conditional but valuable - agents should optimize relevant mobile flows for fast resume, quick triage, and early useful rendering when the product is likely to be used in short sessions.
+22
+Pattern
+Spatial Memory
+20
+Keep important objects and controls in stable locations and avoid rearranging familiar structures without a reason.
+Strong - agents should preserve spatial consistency across screens and releases, and visual regression tests should detect unintended movement of high-frequency controls.
+23
+Pattern
+Prospective Memory
+21
+Help users remember future intentions by providing visible reminders, saved markers, or cues at the right time.
+Strong - agents should encode pending intentions as persistent, contextual state rather than relying on users' memory; notifications and reminders should remain controllable and non-spammy.
+24
+Pattern
+Streamlined Repetition
+23
+Reduce repeated work with batching, repeat actions, shortcuts, templates, or automation.
+Essential for agentic software - agents should detect repetitive user flows and propose safe batching or automation, while preserving preview, scope visibility, and rollback for bulk actions.
+25
+Pattern
+Keyboard Only
+24
+Ensure every important operation can be performed without a pointing device, with logical focus movement and shortcuts.
+Essential - autonomous UI agents should include keyboard accessibility and focus-order tests by default, not treat them as optional polish.
+26
+Pattern
+Social Media, Social Proof, and Collaboration
+25
+Use social signals and collaboration features when they genuinely help users decide, learn, coordinate, or contribute.
+Conditional - agents should add social proof only with evidence of product value and must guard privacy, manipulation, popularity bias, abuse, and misleading aggregate signals.
+Chapter 2: Organizing the Content: Information Architecture and Application Structure
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+27
+Principle
+Separate information from presentation
+30
+Model the information independently from how any particular screen renders it.
+Essential - this improves agentic changeability: agents can alter layouts, channels, or devices without corrupting the underlying content model.
+28
+Principle
+Organize content with a coherent classification scheme
+31-33
+Choose categories or dimensions that cover the space cleanly and minimize overlap or ambiguity.
+Strong - agents should infer and test the information architecture explicitly, using mutually exclusive/collectively exhaustive groupings only where the domain actually supports them.
+29
+Principle
+Keep frequently used items visible
+33
+Expose common content and actions instead of hiding them behind unnecessary navigation.
+Strong - agents should use usage frequency and task criticality as evidence for prominence, not merely visual preference.
+30
+Principle
+Break complex jobs into understandable steps
+34
+Chunk long or difficult workflows into a sequence users can understand and complete.
+Strong but conditional - agents should split flows when sequencing reduces cognitive load, while avoiding artificial wizards for tasks better handled on one screen.
+31
+Principle
+Design for multiple channels and screen sizes
+34
+Expect content and workflows to move across devices and widths rather than assuming one fixed canvas.
+Essential - agents should treat responsiveness and channel constraints as acceptance criteria and test multiple representative viewport/input combinations.
+32
+Principle
+Use a system of screen types
+35-38
+Distinguish overview, focus, creation, and single-task screens so each screen has a clear purpose.
+Strong - agents can use screen-role classification to prevent one page from becoming an undifferentiated mix of browsing, editing, and execution.
+33
+Pattern
+Feature, Search, and Browse
+39
+Give users complementary ways to discover content: highlight important items, support direct search, and allow browsing.
+Strong - agents should select discovery modes from information scale and user intent, then test that search and browse lead to the same canonical content without inconsistent states.
+34
+Pattern
+Mobile Direct Access
+51
+Provide fast entry to high-value mobile functions or content without forcing users through the full navigation hierarchy.
+Strong - agents should use deep links, widgets, shortcuts, or direct routes only for genuinely frequent actions and verify authentication, state restoration, and safe fallback.
+35
+Pattern
+Streams and Feeds
+53
+Present time-ordered or continuously changing items in a scannable stream with clear recency and update behavior.
+Conditional - agents should use feeds only where time/order is meaningful, make ranking rules understandable, preserve position, and test pagination/refresh without duplication or loss.
+36
+Pattern
+Media Browser
+67
+Let users scan and inspect media through visual previews, grouping, and focused viewing.
+Strong for media-heavy products - agents should prioritize representative thumbnails, fast preview, metadata, and accessible alternatives rather than forcing file-name-based navigation.
+37
+Pattern
+Dashboard
+78
+Summarize important status, metrics, and actions in one high-level view that supports quick monitoring and drill-down.
+Strong but easy to misuse - agents should derive dashboard content from decisions users need to make, not from every available metric; each card should have provenance and a clear next action or interpretation.
+38
+Pattern
+Canvas Plus Palette
+82
+Give creators a central workspace for the artifact and place tools around it without overwhelming the work itself.
+Strong - agents should keep the primary artifact dominant, group tools by task, and verify that tool state, selection, undo, and focus remain understandable during complex editing.
+39
+Pattern
+Wizard
+86
+Guide users through a constrained sequence when a task is complex, infrequent, or order-dependent.
+Conditional - agents should choose a wizard only when sequencing materially reduces errors; they should support back/cancel, preserve entered state, show progress, and avoid over-fragmenting simple work.
+40
+Pattern
+Settings Editor
+90
+Centralize persistent preferences and organize them into discoverable, meaningful groups.
+Strong - agents should separate settings from one-time actions, provide safe defaults, searchable labels where scale demands it, and migration tests when settings schemas change.
+41
+Pattern
+Alternative Views
+97
+Offer different representations of the same underlying information when different tasks benefit from different perspectives.
+Strong - agents should share one data model across views, preserve selection/filter state where sensible, and verify semantic equivalence instead of duplicating logic per view.
+42
+Pattern
+Many Workspaces
+105
+Support multiple independent working contexts when users need to switch among tasks, documents, or projects.
+Conditional - agents should isolate workspace state and make switching/restoration explicit; this is especially useful when autonomy must avoid cross-context contamination.
+43
+Pattern
+Help Systems
+110
+Provide help that is easy to find, contextual, task-oriented, and proportionate to the user's problem.
+Strong - agents should generate help from verified product behavior and connect it to UI context; stale model-generated help is worse than concise, tested guidance.
+44
+Pattern
+Tags
+120
+Use flexible labels to let items belong to multiple user-meaningful categories without forcing one rigid hierarchy.
+Conditional - agents should prefer tags for cross-cutting classification, but constrain vocabulary when uncontrolled synonym growth would make retrieval worse.
+Chapter 3: Getting Around: Navigation, Signposts, and Wayfinding
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+45
+Principle
+Design navigation structure before visual styling
+133
+Solve how users move through the information and task space independently from decorative treatment.
+Essential - architecture and navigation agents should validate routes, hierarchy, and recovery paths before visual polish.
+46
+Principle
+Minimize navigation cognitive load and distance
+133-134
+Keep choices understandable and important destinations reasonably close in interaction cost.
+Strong - autonomous agents should measure depth, backtracking, and route complexity, and simplify paths that require avoidable memory or repeated decisions.
+47
+Pattern
+Clear Entry Points
+143
+Make the main starting choices on a screen visually distinct so users immediately know how to begin.
+Strong - agents should derive entry points from top user intents and verify prominence through rendered hierarchy checks rather than simply adding more buttons.
+48
+Pattern
+Menu Page
+148
+Use a dedicated menu screen when users need to choose among a manageable set of destinations or tasks.
+Conditional - agents should use it when a hub simplifies navigation, but avoid adding an extra hop when direct access is clearer.
+49
+Pattern
+Pyramid
+155
+Provide several paths between overview and detail so users can move through related levels without a single rigid route.
+Conditional - agents should adopt this only when content has meaningful cross-links and hierarchy; graph/navigation tests should guard against loops, dead ends, and disorientation.
+50
+Pattern
+Modal Panel
+158
+Temporarily focus attention on a bounded task or decision while visually retaining the parent context.
+Use cautiously - agents should reserve modality for tasks that truly require focus, ensure keyboard/focus trapping is correct, and always provide an obvious escape or completion path.
+51
+Pattern
+Deep Links
+165
+Allow direct links to meaningful internal destinations, not only the application's home or top level.
+Essential for modern products - agents should make important states addressable, permission-safe, and restorable, with graceful handling when a link is stale or the user is unauthenticated.
+52
+Pattern
+Escape Hatch
+171
+Give users a predictable way to leave the current depth or state and return to a safe, familiar place.
+Essential - autonomous agents should include recovery navigation in complex flows and test it from every modal, deep route, and error state.
+53
+Pattern
+Fat Menus
+174
+Use large, structured menus to expose many related destinations without forcing repeated hierarchical drilling.
+Conditional - agents should choose this for broad information spaces only when grouping remains scannable; accessibility, responsive behavior, and overload must be tested.
+54
+Pattern
+Sitemap Footer
+179
+Use the footer as a stable secondary map for important site-wide destinations and reference links.
+Useful - agents can treat it as resilient utility navigation, but should not hide critical primary tasks there or duplicate an unmaintainable link dump.
+55
+Pattern
+Sign-In Tools
+185
+Keep account, sign-in/out, profile, help, and related personal utilities in a predictable, consistent area.
+Strong - agents should standardize account utilities across screens, make session state unambiguous, and test security-sensitive transitions such as sign-out and account switching.
+56
+Pattern
+Progress Indicator
+189
+Show users where they are in a multi-step process and how much remains.
+Essential for long flows - agents should compute progress from actual workflow state, not decorative percentages, and verify that backtracking or branching does not make the indicator lie.
+57
+Pattern
+Breadcrumbs
+193
+Show the current location within a hierarchy and provide links to meaningful ancestors.
+Strong for hierarchical content - agents should generate breadcrumbs from canonical navigation data so labels and routes cannot drift from the real structure.
+58
+Pattern
+Annotated Scroll Bar
+199
+Enrich scrolling with location or content markers so users can orient themselves within long documents or data.
+Conditional - agents should apply this when long-scroll navigation has meaningful landmarks, ensuring markers are accessible and synchronized with content changes.
+59
+Pattern
+Animated Transition
+202
+Use motion to explain state changes, preserve orientation, confirm input, or soften otherwise disorienting transitions.
+Strong when restrained - agents should attach animation to a communicative purpose, respect reduced-motion settings, and test timing so motion never blocks task completion.
+Chapter 4: Layout of Screen Elements
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+60
+Principle
+Build a clear visual hierarchy
+209-217
+Use size, position, contrast, spacing, alignment, and grids so importance and next actions are apparent.
+Essential for UI agents - generate a hierarchy from task priority first, then use screenshot/vision checks to verify that the rendered result communicates it.
+61
+Principle
+Use grouping and visual flow deliberately
+217-223
+Apply proximity, similarity, continuity, closure, and controlled focal points to show relationships and guide scanning.
+Strong - agents should translate semantic groups into consistent spatial/visual groups and use rendered inspection rather than assuming CSS structure produces the intended perception.
+62
+Principle
+Reveal complexity progressively
+224
+Enable or disclose controls and details only when they become relevant, rather than presenting everything at once.
+Strong - agentic systems should model UI state transitions explicitly and verify that hidden controls remain discoverable when they become actionable.
+63
+Pattern
+Visual Framework
+228
+Reuse a consistent layout, typography, spacing, and visual structure across screens while allowing content-specific variation.
+Essential - agents should encode this in design tokens, templates, and components, then use visual regression checks to prevent cross-screen drift.
+64
+Pattern
+Center Stage
+231
+Give the primary content or task the dominant central space and demote secondary tools and information.
+Strong - agents should identify the screen's primary job explicitly before layout generation and verify that secondary chrome does not visually compete with it.
+65
+Pattern
+Grid of Equals
+235
+Present peer items with equal visual weight in a regular grid when none deserves priority.
+Strong for comparable items - agents should ensure equal semantics really exist; otherwise a uniform grid can hide meaningful priority or hierarchy.
+66
+Pattern
+Titled Sections
+238
+Group related content into clearly labeled sections so users can scan and understand structure quickly.
+Strong - agents should derive section boundaries from information architecture, keep labels specific, and verify heading semantics for accessibility.
+67
+Pattern
+Module Tabs
+242
+Use a small set of tabs to switch among related content modules when only one needs to be visible at a time.
+Conditional - agents should keep tab counts low, preserve state, support keyboard navigation, and avoid tabs when users must compare modules simultaneously.
+68
+Pattern
+Accordion
+245
+Stack labeled sections that expand and collapse to reveal one or more bodies of content.
+Conditional - agents should use accordions for scan-first content, preserve expanded state where useful, and ensure headings remain understandable when collapsed.
+69
+Pattern
+Collapsible Panels
+249
+Let users hide secondary sections or tools to control density while preserving access to them.
+Strong for expert/dense interfaces - agents should persist user choices carefully and avoid collapsing information that is required to understand current state.
+70
+Pattern
+Movable Panels
+252
+Allow frequently used modular panels to be rearranged into a personalized workspace.
+Conditional and complexity-heavy - agents should use this only for persistent expert workflows and must test layout persistence, reset, collision, accessibility, and cross-device behavior.
+Chapter 5: Visual Style and Aesthetics
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+71
+Principle
+Prioritize readability, accessibility, and an appropriate visual tone
+256-294
+Choose composition, color, typography, imagery, and style to support comprehension, accessibility, and the desired feeling.
+Essential - agents should combine design tokens with automated contrast/accessibility checks and visual review; aesthetic generation alone is insufficient.
+Chapter 6: Mobile Interfaces
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+72
+Principle
+Design for the realities of mobile use
+296-304
+Account for small and variable screens, touch, typing difficulty, motion, location, divided attention, and environmental constraints.
+Essential for mobile agents - mobile-specific acceptance tests should cover touch targets, rotation/width changes, interruption, keyboard use, and limited-attention flows.
+73
+Pattern
+Vertical Stack
+306
+On responsive mobile screens, place most content in a single vertical flow that can wrap and scroll naturally.
+Strong default - agents should prefer robust vertical composition for text/forms and only depart when the content genuinely needs immersive or spatial layout.
+74
+Pattern
+Filmstrip
+310
+Let users swipe through parallel full-screen items one at a time when browsing itself is useful.
+Conditional - agents should use it for small, interesting peer sets, provide position cues, and avoid it when users need random access to a distant item.
+75
+Pattern
+Touch Tools
+313
+Reveal transient controls on demand over immersive content so the content remains dominant when controls are not needed.
+Strong for media/canvas experiences - agents should ensure controls are discoverable, remain long enough to use, support accessibility, and never hide critical status.
+76
+Pattern
+Bottom Navigation
+316
+Place a small set of primary mobile destinations at the bottom where they are persistent and easy to reach.
+Strong for top-level mobile navigation - agents should limit destinations, preserve labels/selection state, and test safe-area, keyboard, and one-handed reachability.
+77
+Pattern
+Collections and Cards
+318
+Package related mobile information and actions into self-contained units that can be scanned, stacked, and rearranged.
+Strong - agents should use cards only when each card has a coherent object/task boundary; arbitrary cardification can create noisy, fragmented interfaces.
+78
+Pattern
+Infinite List
+322
+Load additional list content continuously as the user approaches the end instead of requiring explicit pages.
+Use cautiously - agents should preserve position, expose loading/end states, support accessible alternatives and deep links, and avoid infinite scrolling when users need a stable sense of scope.
+79
+Pattern
+Generous Borders
+325
+Give touch targets enough surrounding space and hit area for reliable finger interaction.
+Essential - agents should enforce minimum touch-target and spacing rules automatically and test actual hit areas, not just visible icon dimensions.
+80
+Pattern
+Loading or Progress Indicators
+328
+Make waits visible and distinguish indeterminate loading from measurable progress.
+Essential - agents should instrument real asynchronous state, avoid fake progress, prevent duplicate submissions, and provide timeout/error/retry behavior.
+81
+Pattern
+Richly Connected Apps
+331
+Use appropriate device capabilities and links to other apps so users do not manually transfer information between contexts.
+Strong but permission-sensitive - agents should integrate camera, maps, contacts, calendar, sharing, and deep links through least-privilege APIs with clear consent and fallback paths.
+82
+Pattern
+Make It Mobile
+334
+Treat mobile as a primary context with its own microinteractions, constraints, and quality bar rather than a shrunken afterthought.
+Essential for mobile products - autonomous agents should run mobile-specific design, performance, accessibility, and interruption tests instead of merely applying responsive CSS.
+Chapter 7: Lists of Things
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+83
+Pattern
+Two-Panel Selector or Split View
+341
+Show a collection and the selected item's details side by side when users repeatedly move between items.
+Strong on sufficiently large screens - agents should preserve synchronized selection and provide a responsive single-panel fallback for narrow layouts.
+84
+Pattern
+One-Window Drilldown
+346
+Navigate from a list into one item's details within the same window, with a clear path back.
+Strong for mobile and focused flows - agents should preserve list state/scroll position so returning does not force users to reconstruct context.
+85
+Pattern
+List Inlay
+349
+Expand selected item details directly inside the list rather than navigating away.
+Conditional - agents should use it when details are short and comparison remains useful; excessive expansion can destabilize position and scanning.
+86
+Pattern
+Cards
+353
+Represent list items as visually bounded objects that combine summary information and relevant actions.
+Strong when objects have rich heterogeneous metadata - agents should keep card anatomy consistent and avoid turning every list into oversized decorative tiles.
+87
+Pattern
+Thumbnail Grid
+356
+Use image-dominant grids for collections where visual recognition is more effective than textual labels.
+Strong for visual assets - agents should provide meaningful alt text, lazy loading, selection states, and enough metadata for ambiguous thumbnails.
+88
+Pattern
+Carousel
+361
+Expose a horizontally navigable sequence when a small set of peer items benefits from visual browsing.
+Use cautiously - agents should not hide critical content in carousels, must provide accessible controls and position cues, and should validate that swipe/keyboard behavior is discoverable.
+89
+Pattern
+Pagination
+365
+Divide large result sets into stable pages when users benefit from bounded scope, location, or direct page access.
+Strong when stable navigation matters - agents should preserve filters/sorts in URLs, handle changing data consistently, and avoid page-size choices that create unnecessary friction.
+90
+Pattern
+Jump to Item
+368
+Provide direct navigation to a known item or position in a large ordered collection.
+Strong - agents should add jump/search affordances when linear traversal becomes costly and ensure result matching handles aliases and partial input safely.
+91
+Pattern
+Alpha/Numeric Scroller
+370
+Let users jump rapidly through a long alphabetic or numeric list using an indexed control.
+Conditional - agents should use this only when the ordering is stable and familiar, with accessible keyboard/search alternatives.
+92
+Pattern
+New-Item Row
+372
+Place the create-new affordance directly in a list where new items will appear.
+Strong for repetitive list editing - agents should make the insertion type explicit, validate inline creation, and preserve an obvious cancellation/error path.
+Chapter 8: Doing Things: Actions and Commands
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+93
+Pattern
+Button Groups
+384
+Arrange related actions together and visually distinguish primary, secondary, and mutually exclusive choices.
+Strong - agents should derive grouping from action semantics and danger level, with consistent order and keyboard/focus behavior across the product.
+94
+Pattern
+Hover or Pop-Up Tools
+387
+Show contextual actions near an object when it is focused, hovered, or selected, instead of displaying every tool constantly.
+Conditional - agents must provide touch and keyboard equivalents because hover is not universal, and should keep destructive actions from appearing too casually.
+95
+Pattern
+Action Panel
+390
+Collect a set of actions into a visible panel when users need to choose among several operations on current content.
+Strong for action-heavy screens - agents should scope the panel to the current selection/context and hide or disable impossible actions based on real state.
+96
+Pattern
+Prominent "Done" Button or Assumed Next Step
+396
+Make the completion or primary next action unmistakable, or advance automatically only when the next step is unambiguous and safe.
+Essential - agents should identify one primary completion action per state and use automatic progression only when reversal and user intent are clear.
+97
+Pattern
+Smart Menu Items
+402
+Make action labels reflect the specific current object or operation so users can predict exactly what will happen.
+Strong - agents should generate labels from live state and disable impossible actions, reducing ambiguity and accidental operations.
+98
+Pattern
+Preview
+404
+Show the likely result before committing a consequential or hard-to-reverse action.
+Essential for risky changes - autonomous agents should implement previews/diffs for destructive, bulk, formatting, publishing, or data-changing actions and verify preview/commit equivalence.
+99
+Pattern
+Spinners and Loading Indicators
+409
+Immediately acknowledge work in progress and communicate whether the user should wait, continue, or can cancel.
+Essential - agents should link indicators to real async operations, prevent stuck states, and expose error/retry/cancel paths rather than using decorative spinners.
+100
+Pattern
+Cancelability
+415
+Let users stop long-running or unwanted operations without corrupting state.
+Essential - agentic systems should design cancellation semantics before implementation, including cleanup, idempotency, and a known post-cancel state.
+101
+Pattern
+Multilevel Undo
+418
+Allow users to reverse a sequence of prior actions rather than only the most recent one.
+Strong for creation/editing tools - agents should model commands/state changes reversibly and test complex undo/redo chains, persistence, and boundary conditions.
+102
+Pattern
+Command History
+422
+Expose a readable history of actions so users can inspect what happened and, where useful, revisit or repeat it.
+Especially valuable in agentic software - provenance and action history should be first-class, enabling users and auditors to reconstruct autonomous behavior.
+103
+Pattern
+Macros
+425
+Let users package a repeated sequence of actions into a reusable automated command.
+Highly aligned with agentic development - agents can propose automation after observing repetition, but macro creation should show scope, parameters, permissions, and a safe dry-run path.
+Chapter 9: Showing Complex Data
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+104
+Pattern
+Datatips
+447
+Reveal exact values or metadata on demand when users point to or select a data mark.
+Strong - agents should preserve a clean overview while making precise values accessible by mouse, touch, and keyboard, with formatting tied to data semantics.
+105
+Pattern
+Data Spotlight
+452
+Highlight the selected slice of a dense visualization and visually recede unrelated data.
+Strong for dense data - agents should use focus state consistently across linked views and ensure dimming does not make context inaccessible.
+106
+Pattern
+Dynamic Queries
+455
+Let users filter data with direct controls and update the visualization immediately as criteria change.
+Strong - agents should build deterministic query state, debounce expensive updates, expose active filters, and test that rapid interaction cannot produce stale or contradictory results.
+107
+Pattern
+Data Brushing
+459
+Synchronize selection across multiple views of the same data so relationships become visible.
+Strong - agents should maintain one canonical selection model and verify bidirectional linking across charts/tables without mismatched IDs or lagging state.
+108
+Pattern
+Multi-Y Graph
+462
+Stack related graphs on a shared x-axis while keeping distinct y-scales separate enough for valid comparison.
+Conditional - agents should use this only when common x-alignment is analytically meaningful and must label scales clearly to avoid implying false magnitude comparisons.
+109
+Pattern
+Small Multiples
+465
+Repeat the same compact visual encoding across subsets so users can compare patterns under a common scale and structure.
+Strong - agents should standardize axes, encoding, ordering, and annotation across panels; inconsistent scales can quietly invalidate the comparison.
+Chapter 10: Getting Input from Users: Forms and Controls
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+110
+Pattern
+Forgiving Format
+477
+Accept reasonable variations in user input and normalize them instead of forcing one exact syntax.
+Strong - agents should separate tolerant parsing from canonical storage, validate ambiguity, and never silently reinterpret security- or money-sensitive inputs.
+111
+Pattern
+Structured Format
+482
+Use explicit field structure or formatting when the input must follow a constrained, predictable representation.
+Strong when constraints are real - agents should make the structure visible, validate incrementally, and avoid forcing segmentation that adds effort without preventing meaningful errors.
+112
+Pattern
+Fill-in-the-Blanks
+485
+Embed inputs into natural-language or contextual phrases when the surrounding sentence makes required values easier to understand.
+Useful - agents should choose this only when the sentence remains clear across localization, accessibility, and variable-length content.
+113
+Pattern
+Input Hints
+489
+Place short explanatory guidance near a control to clarify expected content, units, or rules.
+Strong - agents should generate hints from actual validation rules and domain constraints so documentation cannot contradict the form.
+114
+Pattern
+Input Prompt
+494
+Use concise in-field or adjacent prompts to show what kind of input is expected before typing begins.
+Useful with caution - agents should not use placeholders as the only label; prompts must survive accessibility, focus, and value-entry states.
+115
+Pattern
+Password Strength Meter
+497
+Give immediate, understandable feedback about password quality while the user is choosing it.
+Conditional - agents should rely on current security policy and preferably block known-compromised passwords; arbitrary composition scores can mislead users into weaker behavior.
+116
+Pattern
+Autocompletion
+502
+Suggest likely valid values as users type so entry becomes faster and less error-prone without removing control.
+Strong - agents should make ranking transparent enough, support keyboard/touch, handle no-match states, and treat remote suggestions as privacy-sensitive data flows.
+117
+Pattern
+Drop-down Chooser
+510
+Use a compact chooser to select from a known set when free text would create ambiguity or invalid values.
+Conditional - agents should avoid huge or frequently searched sets in basic dropdowns and choose searchable/autocomplete controls when scale demands it.
+118
+Pattern
+List Builder
+516
+Provide controls for adding, removing, and arranging a custom set of selected items.
+Strong for multi-selection construction - agents should clearly separate available versus chosen items, prevent duplicates, and preserve order when order matters.
+119
+Pattern
+Good Defaults and Smart Prefills
+519
+Preselect or prefill likely values when doing so reduces work without surprising the user.
+Strong but evidence-dependent - agents should derive defaults from safe context or observed behavior, show them clearly, and never guess sensitive values or hide consequential assumptions.
+120
+Pattern
+Error Messages
+524
+Explain what went wrong in specific, actionable language near the problem and tell the user how to recover.
+Essential - agents should generate errors from actual validation/runtime states, preserve entered data, avoid blame, and test that every failure path offers a realistic next action.
+Chapter 11: User Interface Systems and Atomic Design
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+121
+Principle
+Use design systems and atomic components
+538-556
+Build interfaces from reusable, nested, consistently styled components and a shared system rather than one-off screens.
+Essential for autonomous development - component contracts and design tokens reduce drift across agent runs, make reuse verifiable, and constrain generated UI variation.
+Chapter 12: Beyond and Behind the Screen
+#
+Type
+Advice / pattern
+p.
+Book advice (concise paraphrase)
+Agentic development - my opinion
+122
+Principle
+Design smart systems to assist without obscuring control
+558-559
+Connected, anticipatory, assistive, and natural interfaces should use system intelligence to help users while preserving understandable interaction.
+Strong but safety-sensitive - agents should make automation observable, reversible, and user-controllable, especially when predicting intent or acting on the user's behalf.
+Cross-cutting agentic interpretation
+Across the book, the strongest translation into autonomous software development is not "let the model design freely"; it is to turn design judgment into observable constraints and feedback loops.
+Ground before generating: Agents should start from user goals, evidence, domain language, and context instead of model priors.
+Use patterns conditionally: A pattern is a contextual tool, not a universal template. The agent should state why the context matches before applying it.
+Render and inspect: For visual/interface work, source-code correctness is insufficient. Agents should render representative states and use visual plus accessibility checks.
+Make state explicit: Loading, progress, errors, selections, navigation position, deferred work, and recovery paths should be modeled and tested rather than left implicit.
+Favor reversibility: Undo, cancel, previews, safe exploration, stable navigation, and recoverable state are especially important when software itself may act autonomously.
+Preserve consistency: Design systems, stable placement, predictable commands, and reusable components reduce drift between autonomous agent runs.
+Test the human path, not only the code path: Acceptance tests should cover interruption, resumption, keyboard/touch, small screens, ambiguity, waiting, errors, and recovery.
+Keep user control over intelligence: Anticipatory or agentic behavior should remain visible, understandable, reversible, and permission-bounded.

@@ -1,0 +1,128 @@
+1|A|UI2|Visual quality is checked alongside successful capture and understandable feedback.
+2|C|UI1|The context is quiet desktop research; the interface does not infer mood.
+3|A|UI1|The overview, task controls and truthful outcomes address appearance, use and trust.
+4|C|UI5|Reduce avoidable anxiety through clear outcomes without claiming to measure emotion.
+5|C|ENG4|Screenshot inspection and functional checks remain separate forms of evidence.
+6|P|ENG3|Keep destination names, existing notes and saved configuration compatible.
+7|A|UI5|Errors explain recovery without blaming the researcher.
+8|C|ENG3|Explicit write and retry policies serve this utility better than simulated affect.
+9|A|UI2|Use readable hierarchy and restrained styling; appearance cannot certify correctness.
+10|A|UI4|Routing preview supports exploration without creating a note.
+11|A|UI5|Show the save result and its next action before background detail.
+12|A|UI6|Move technical qualifications into help and contextual mode guidance.
+13|C|ENG4|Separate design decisions from verification; no agent orchestration is added.
+14|A|UI1|Judge the overview by orientation and forms by predictable completion.
+15|P|ENG3|Uncertain saves remain conservative and never automatically retry.
+16|A|UI3|Native pickers offer cancellation; removal explains that notes remain.
+17|P|ENG4|Keep lock, malformed input, replay and promotion failure scenarios.
+18|C|UI2|Use conventional controls without claiming universal psychological responses.
+19|A|UI2|Contrast, spacing and focus cues carry information; sound is unnecessary.
+20|A|UI5|Problem text is explicit and visually distinct from quiet informational status.
+21|A|UI5|Keep settings outcomes in a persistent footer and form errors beside inputs.
+22|P|ENG3|Recovery instructions say inspect uncertain writes instead of improvising retries.
+23|A|UI1|Connect first-use guidance, capture behavior and ownership of notes.
+24|C|ENG4|A polished screen still needs protocol and filesystem regression evidence.
+25|A|UI1|Design for a researcher unfamiliar with browser extensions and save modes.
+26|P|ENG3|Preserve local Markdown ownership and disclose what a receipt actually confirms.
+27|A|UI6|Provide task-oriented setup and recovery within the app and illustrated guide.
+28|P|ENG3|The refactor retains existing notes and stored destination identities.
+29|C|UI2|Keep familiar names and shortcuts rather than replacing them for stylistic purity.
+30|D|NONE|Audio and multimodal capture require a separate product need and permission model.
+31|C|UI3|Meaningful destination names suffice; public profiles and status signaling do not.
+32|D|NONE|Localization requires audience evidence and translated copy, beyond this refactor.
+33|A|UI2|Use one calm vocabulary and control system across Windows and the popup.
+34|A|UI2|Keep action labels and feedback semantics stable across screens.
+35|C|UI2|Maintain product copy consistently without inventing brand marketing infrastructure.
+36|A|UI2|Retain native controls and platform conventions rather than a fashionable framework.
+37|A|UI1|Inspect the running first-use overview instead of relying on source layout alone.
+38|A|UI2|Consistent margins, typography, button heights and focus cues improve detail quality.
+39|P|ENG3|Capturing a passage into real Markdown remains the core outcome.
+40|C|ENG4|Check task completion and comprehension; user preference still needs real research.
+41|C|UI1|Use the user's stated workflow and prior demonstrations, without inventing telemetry.
+42|A|UI1|Organize around destination setup, website routing, browser capture and note reading.
+43|C|UI4|The user's X/Y routing example exposes the need for a concrete preview.
+44|A|UI3|Disable incomplete submissions and validate constrained fields before saving.
+45|A|UI6|Explain selection, rules, default, chooser and local note as one causal flow.
+46|A|UI5|Settings actions report what changed and file checks state their limits.
+47|C|ENG4|Use a runnable preview build; no disposable parallel UI is introduced.
+48|D|NONE|Representative usability studies are still needed; screenshots are not user studies.
+49|A|UI2|Labels, focus, contrast and recovery are built into controls and forms.
+50|A|UI1|Explain browser setup separately from choosing where notes go.
+51|C|UI3|Support user-owned note organization without identity or social features.
+52|A|UI6|Explain the unfamiliar destination concept using ordinary folder and note examples.
+53|A|UI1|Use a coherent workflow, readable appearance and conservative save feedback together.
+54|N|NONE|Manufactured urgency, confusion and dependency do not serve research capture.
+55|A|UI2|A shared control system maintains one direction across the app.
+56|C|ENG4|Review against concrete criteria rather than adding consensus or committee machinery.
+57|C|UI1|Favor an understandable productivity tool over an artistic or mass-market experiment.
+58|D|NONE|Post-release usability feedback is valuable but no release study occurs here.
+59|C|UI2|Calmness and readability add pleasure without entertainment features.
+60|A|UI1|Configuration counts and fallback state are quiet summaries, not interrupting alerts.
+61|C|UI2|Use composition and rhythm sparingly; entertainment research is not a requirement.
+62|C|UI2|Improve visual quality while keeping note capture efficient and reliable.
+63|A|UI6|Reveal technical detail on demand rather than pack every screen with warnings.
+64|A|ENG1|Settings undo and routing preview make experimentation safer.
+65|N|NONE|Humor and whimsical animation could distract from a research passage.
+66|C|UI1|Support confidence and ownership; do not equate engagement with benefit.
+67|C|UI2|A professional research context favors restrained tone over universal fun patterns.
+68|N|NONE|Cute characters do not explain routing or improve capture reliability.
+69|A|UI4|Repeated use benefits from saved rules and clear ordering rather than novelty.
+70|A|UI6|Shortcuts and detailed recovery remain discoverable without changing the core flow.
+71|C|UI5|Completion is a truthful result, not a seductive relationship arc.
+72|N|NONE|The utility needs no audio feedback; all status remains textual.
+73|P|ENG3|Capture remains quiet and does not add notification sounds.
+74|N|NONE|Do not add challenge mechanics to increase time spent configuring notes.
+75|C|UI5|Use factual system language so users need not infer motive or agency.
+76|N|NONE|Humanlike personality would imply abilities this deterministic tool lacks.
+77|A|UI5|Offer specific fixes for busy, missing and invalid destinations instead of blind retries.
+78|P|ENG3|Keep verified writes, safe replay handling and stable IDs.
+79|A|UI6|Explain local verification, remote-sync uncertainty and chooser behavior.
+80|A|ENG1|Undo and stale-window recovery preserve work while explaining the outcome.
+81|P|ENG3|Retain strict message validation and browser-to-path isolation.
+82|N|NONE|BeamKeep is not a communication or presence tool.
+83|N|NONE|Voice and social timing cues are outside text selection capture.
+84|P|ENG3|A successful capture retains browser focus rather than opening another app automatically.
+85|A|UI1|Use stable navigation and keep the current research page central to capture.
+86|N|NONE|Availability policies are unnecessary without messaging or unsolicited notifications.
+87|C|UI6|Distinguish UI recovery from sync-provider and organizational responsibilities.
+88|P|ENG3|Capture is explicitly initiated; cancellation and choice remain user controlled.
+89|C|ENG3|Use explicit routing and write policies, not a new autonomous planning subsystem.
+90|N|NONE|Simulated machine emotion would add complexity without a capture benefit.
+91|P|ENG3|Retain payload, note-size, chooser-time and response-size bounds.
+92|A|UI5|Connection and destination checks disclose degraded states without pretending success.
+93|A|UI5|Show checking, saved, rejected, partial and unknown states legibly.
+94|A|UI6|Make local support and unsupported paths discoverable where relevant.
+95|N|NONE|Emotional expression is not needed to communicate deterministic save results.
+96|P|ENG4|Validate real execution rather than treating fluent copy as competence.
+97|N|NONE|Do not add emotion sensors or consequential emotional inference.
+98|C|UI5|Respond to the actual failure code rather than guessing the user's emotional state.
+99|N|NONE|Research capture should remove friction, not preserve difficulty as a lesson.
+100|N|NONE|The app offers technical recovery, not distress diagnosis or expert support.
+101|N|NONE|No conversational relationship or attachment mechanism is introduced.
+102|P|ENG3|The interface identifies a local software companion without human impersonation.
+103|C|UI5|Translate operational states into plain text, without fabricated social cues.
+104|P|ENG4|Use capture, lock, replay, cancellation and stale-settings scenarios for validation.
+105|C|ENG3|Protect user files through safe writes; do not invent a robot ethics engine.
+106|P|ENG3|Keep protocol, configuration, path, handle and replay safeguards in combination.
+107|P|ENG3|Unknown outcomes warn against duplication and invalid settings are preserved.
+108|C|UI3|Explicit note and folder pickers avoid guessing which destination was intended.
+109|P|ENG3|Do not introduce a switch that bypasses filesystem safety checks.
+110|C|ENG1|Track editor snapshots and revisions; no speculative autonomous self-model is added.
+111|C|ENG2|Explicit module contracts suffice without multi-agent communication infrastructure.
+112|N|NONE|A distributed agent topology is not part of this desktop utility.
+113|P|ENG3|Prefer preserving notes and reporting uncertainty over falsely confirming saves.
+114|D|NONE|Production governance remains part of the release plan, not a UI-only claim.
+115|A|UI4|Rules, previews, choices and undo make configuration inspectable and controllable.
+116|C|UI1|The user organizes research; software performs explicit transfers reliably.
+117|N|NONE|No claim is made to solve social problems through note capture.
+118|D|NONE|Operational ownership and incident duties require a production release process.
+119|P|ENG3|Preserve note content and provenance through the redesign.
+120|A|UI3|Offer three meaningful save modes instead of a sprawling settings collection.
+121|A|ENG2|Compose destinations, rules and stable write-mode metadata.
+122|A|UI4|Users can organize folders and existing notes through their own routing rules.
+123|C|UI3|Destination naming supports organization without promising emotional attachment.
+124|C|ENG2|Keep validated data-driven configuration; defer arbitrary scripts and plugins.
+125|A|UI4|Rule ordering and destination choice make everyday arrangement practical.
+126|N|NONE|Do not optimize for manufactured bonding or dependency.
+127|C|ENG3|Local portable notes support ownership; community features are outside scope.
+128|C|UI2|Calm, understandable design is valuable without measuring or manipulating attachment.

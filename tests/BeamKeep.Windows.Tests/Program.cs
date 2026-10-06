@@ -1,0 +1,520 @@
+using System.Buffers.Binary;
+using System.Text;
+using System.Text.Json;
+using BeamKeep.Core;
+using BeamKeep.Windows;
+
+if (args.Length == 3 && args[0] == "--journal-status-probe")
+{
+    Console.WriteLine(JsonSerializer.Serialize(new NativeSession(new ConfigurationStore(args[1])).Handle(new(1, Guid.NewGuid(), "status", OperationId: Guid.Parse(args[2]))), ConfigurationStore.JsonOptions));
+    return;
+}
+if (args.Length == 4 && args[0] == "--journal-crash-probe")
+{
+    var probeStore = new ConfigurationStore(args[1]);
+    var config = probeStore.Load(); var op = Guid.Parse(args[2]);
+    var item = new CapturePayload(op, op.ToString("N"), "https://crash.example/", null, "Crash probe", DateTimeOffset.Parse("2026-10-03T12:00:00Z"));
+    using var delivery = new OperationJournal(probeStore.DataDirectory).Begin(item, config.Routing.Destinations[0], config.Routing.Revision);
+    if (delivery.Previous is not null) throw new Exception("Unexpected previous operation.");
+    if (args[3] != "intent")
+    {
+        var result = LocalMarkdownAdapter.Deliver(config.Routing.Destinations[0], config.Locations[0], item, probeStore.DataDirectory);
+        if (result.Status != "confirmed") throw new Exception("Probe did not write.");
+        if (args[3] == "terminal" && delivery.Complete(result).Status != "confirmed") throw new Exception("Probe did not record terminal.");
+    }
+    Console.WriteLine("READY"); Console.Out.Flush();
+    Thread.Sleep(Timeout.Infinite); return;
+}
+
+if (args.Length == 3 && args[0] == "--existing-note-probe")
+{
+    var op = Guid.Parse(args[2]);
+    var probe = new NativeSession(new ConfigurationStore(args[1])).Handle(new(1, Guid.NewGuid(), "capture",
+        new(op, op.ToString("N"), "https://x.example/process", null, "Process test", DateTimeOffset.Parse("2026-10-03T12:00:00Z"))));
+    Console.Write(JsonSerializer.Serialize(probe, ConfigurationStore.JsonOptions));
+    return;
+}
+
+int count = 0;
+void Check(bool condition, string name)
+{
+    if (!condition) throw new Exception(name);
+    Console.WriteLine("PASS " + name); count++;
+}
+var testRoot = Path.Combine(AppContext.BaseDirectory, "test-artifacts", Guid.NewGuid().ToString("N"));
+var vault = Path.Combine(testRoot, "vault");
+Directory.CreateDirectory(Path.Combine(vault, "Research"));
+Directory.CreateDirectory(Path.Combine(testRoot, "state"));
+var location = SafeVault.Authorize("research", vault, "Research");
+Check(!string.IsNullOrEmpty(location.RootIdentity), "authorization records root file identity");
+var store = new ConfigurationStore(Path.Combine(testRoot, "state"));
+var configuration = new WindowsConfiguration(
+    new(1, 1, [new("research", "Research")], [new("example", "example.com", true, "research")], null),
+    [location]);
+store.Save(configuration);
+Check(store.Load().Routing.Revision == 1, "configuration round-trip");
+store.Save(configuration with { Routing = configuration.Routing with { Revision = 2 } });
+Check(File.Exists(store.ConfigurationPath + ".previous"), "previous configuration retained");
+var savedBeforeOversize = File.ReadAllBytes(store.ConfigurationPath);
+bool oversizedConfigurationRefused = false;
+try
+{
+    store.Save(configuration with { Locations = [location with { Folder = new string('a', ConfigurationStore.MaximumConfigurationBytes) }] });
+}
+catch (BeamKeepException ex) { oversizedConfigurationRefused = ex.Code == "CONFIGURATION_TOO_LARGE"; }
+Check(oversizedConfigurationRefused, "oversized configuration refused before replacement");
+Check(File.ReadAllBytes(store.ConfigurationPath).SequenceEqual(savedBeforeOversize) && store.Load().Routing.Revision == 2,
+    "oversized save preserves readable current configuration");
+var session = new NativeSession(store);
+foreach (var badRules in new RoutingRule[][] {
+    [new("bad", "https://example.com/path", false, "research")],
+    [new("", "example.com", false, "research")],
+    [new("duplicate", "example.com", false, "research"), new("duplicate", "other.example", false, "research")]
+})
+{
+    bool rejected = false;
+    try { store.Save(configuration with { Routing = configuration.Routing with { Rules = badRules } }); }
+    catch (BeamKeepException ex) { rejected = ex.Code == "INVALID_CONFIGURATION"; }
+    Check(rejected && File.ReadAllBytes(store.ConfigurationPath).SequenceEqual(savedBeforeOversize), "invalid routing configuration refused without replacement");
+}
+var capture = new CapturePayload(Guid.NewGuid(), "PRIVATE-CANARY-4d9b <script>no</script>", "https://example.com/?private=CANARY", null, "A page", DateTimeOffset.UtcNow);
+var request = new NativeRequest(1, Guid.NewGuid(), "capture", capture);
+var response = session.Handle(request);
+Check(response.Status == "confirmed", "native request creates a confirmed local note (" + response.ErrorCode + ")");
+string file = Path.Combine(vault, "Research", $"capture-{capture.OperationId:N}.md");
+Check(File.ReadAllText(file).Contains("&lt;script&gt;no&lt;/script&gt;"), "stored text is escaped Markdown");
+var responseText = JsonSerializer.Serialize(response, ConfigurationStore.JsonOptions);
+Check(!responseText.Contains("CANARY") && !responseText.Contains(vault) && !responseText.Contains("example.com"), "response contains no capture or absolute path");
+Check(session.Handle(request).Status == "confirmed", "repeated operation returns durable original receipt without another write");
+Check(Directory.GetFiles(Path.Combine(vault, "Research")).Length == 1, "repeat leaves one note");
+Check(session.Handle(request with { ProtocolVersion = 99 }).ErrorCode == "UNSUPPORTED_PROTOCOL", "unsupported protocol rejected");
+Check(session.Handle(request with { DestinationId = "../../outside" }).Status == "rejected", "browser cannot supply a path");
+Check(session.Handle(request with { Capture = capture with { OperationId = Guid.NewGuid(), PageUrl = "https://elsewhere.test/" } }).Status == "needsDestination", "unmatched route requests chooser without writing");
+Check(SafeVault.Create(location with { RootIdentity = "wrong" }, Guid.NewGuid(), [1]).ErrorCode == "DESTINATION_CHANGED", "changed root identity rejected");
+Check(SafeVault.Create(location with { FolderIdentity = "wrong" }, Guid.NewGuid(), [1]).ErrorCode == "DESTINATION_CHANGED", "changed child folder identity rejected");
+foreach (var folder in new[] { "..", "../outside", "C:\\outside", "Research:stream", "NUL", "Research." })
+{
+    bool refused = false;
+    try { SafeVault.Authorize("bad", vault, folder); } catch (BeamKeepException) { refused = true; }
+    Check(refused, "unsafe configured folder rejected: " + folder);
+}
+async Task<NativeResponse> Framed(string json)
+{
+    var bytes = Encoding.UTF8.GetBytes(json);
+    using var input = new MemoryStream();
+    byte[] prefix = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(prefix, (uint)bytes.Length);
+    input.Write(prefix); input.Write(bytes); input.Position = 0;
+    using var output = new MemoryStream();
+    await session.RunAsync(input, output);
+    var all = output.ToArray();
+    Check(all.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(all) == all.Length - 4, "response framing exact");
+    return JsonSerializer.Deserialize<NativeResponse>(all.AsSpan(4), ConfigurationStore.JsonOptions)!;
+}
+var id = Guid.NewGuid();
+Check((await Framed($$"""{"protocolVersion":1,"requestId":"{{id}}","operation":"handshake"}""")).Status == "ready", "binary framed handshake");
+Check((await Framed($$"""{"protocolVersion":1,"protocolVersion":1,"requestId":"{{id}}","operation":"handshake"}""")).ErrorCode == "INVALID_MESSAGE", "duplicate JSON properties rejected");
+Check((await Framed($$"""{"protocolVersion":1,"requestId":"{{id}}","operation":"handshake","path":"private"}""")).ErrorCode == "INVALID_MESSAGE", "unknown JSON properties rejected");
+using (var input = new MemoryStream(new byte[] { 255, 255, 255, 127 }))
+using (var output = new MemoryStream())
+{
+    await session.RunAsync(input, output);
+    Check(Encoding.UTF8.GetString(output.ToArray()).Contains("INVALID_MESSAGE_SIZE"), "oversized frame refused before payload allocation");
+}
+foreach (var truncated in new byte[][] { [1], [1, 0], [1, 0, 0], [8, 0, 0, 0, 123, 34] })
+{
+    using var input = new MemoryStream(truncated);
+    using var output = new MemoryStream();
+    await session.RunAsync(input, output);
+    Check(output.Length == 0, "truncated frame terminates without a receipt");
+}
+using (var input = new MemoryStream(new byte[] { 2, 0, 0, 0, 0xC3, 0x28 }))
+using (var output = new MemoryStream())
+{
+    await session.RunAsync(input, output);
+    Check(Encoding.UTF8.GetString(output.ToArray()).Contains("INVALID_MESSAGE"), "invalid UTF-8 rejected");
+}
+var nestedDuplicate = JsonSerializer.Serialize(request, ConfigurationStore.JsonOptions).Replace("\"text\":", "\"text\":\"PRIVATE-CANARY\",\"text\":");
+Check((await Framed(nestedDuplicate)).ErrorCode == "INVALID_MESSAGE", "nested duplicate rejected before capture delivery");
+var nestedUnknown = JsonSerializer.Serialize(request, ConfigurationStore.JsonOptions).Replace("\"text\":", "\"path\":\"../outside\",\"text\":");
+Check((await Framed(nestedUnknown)).ErrorCode == "INVALID_MESSAGE", "nested unknown property rejected before capture delivery");
+Check(Directory.GetFiles(Path.Combine(vault, "Research")).Length == 1, "malformed frames leave destination unchanged");
+Check(!Directory.GetFiles(store.DataDirectory).Any(p => File.ReadAllText(p).Contains("PRIVATE-CANARY")), "configuration state contains no captured body");
+var sourceKey = SourceIdentity.FromUrl("https://example.com/article").Key;
+var appendOperation = Guid.NewGuid();
+var block = ManagedNoteFormat.Block(appendOperation, Encoding.UTF8.GetBytes("> A managed capture\n"));
+byte[] managed = [.. ManagedNoteFormat.Start(sourceKey), .. block];
+Check(ManagedNoteFormat.Inspect(managed, sourceKey).Contains(appendOperation), "managed note recognizes completed operation");
+foreach (var invalid in new byte[][] { managed[..^1], [.. managed, .. block], Encoding.UTF8.GetBytes("ordinary user note") })
+{
+    bool refused = false;
+    try { ManagedNoteFormat.Inspect(invalid, sourceKey); } catch (BeamKeepException) { refused = true; }
+    Check(refused, "managed note rejects truncation duplicate or unrelated content");
+}
+var altered = (byte[])managed.Clone(); altered[altered.Length - 35] ^= 1;
+bool alterationRefused = false;
+try { ManagedNoteFormat.Inspect(altered, sourceKey); } catch (BeamKeepException) { alterationRefused = true; }
+Check(alterationRefused, "managed note rejects altered capture bytes");
+Directory.CreateDirectory(Path.Combine(vault, "Append"));
+var appendLocation = SafeVault.Authorize("append", vault, "Append");
+var firstAppend = Guid.NewGuid(); var secondAppend = Guid.NewGuid();
+Check(SafeVault.Append(appendLocation, sourceKey, firstAppend, Encoding.UTF8.GetBytes("> First\n")).Status == "confirmed", "append creates managed source note");
+Check(SafeVault.Append(appendLocation, sourceKey, secondAppend, Encoding.UTF8.GetBytes("> Second\n")).Status == "confirmed", "append adds second capture");
+var appendFile = Path.Combine(vault, "Append", $"source-v1-{sourceKey}.md");
+var beforeReplay = File.ReadAllBytes(appendFile);
+Check(ManagedNoteFormat.Inspect(beforeReplay, sourceKey).Count == 2, "append retains both complete operations");
+Check(SafeVault.Append(appendLocation, sourceKey, firstAppend, Encoding.UTF8.GetBytes("> First\n")).Status == "unknown" && beforeReplay.SequenceEqual(File.ReadAllBytes(appendFile)), "append replay leaves existing bytes unchanged");
+using (var held = new FileStream(appendFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    Check(SafeVault.Append(appendLocation, sourceKey, Guid.NewGuid(), [1]).ErrorCode == "DESTINATION_BUSY", "append refuses locked note");
+File.AppendAllText(appendFile, "User alteration");
+var edited = File.ReadAllBytes(appendFile);
+Check(SafeVault.Append(appendLocation, sourceKey, Guid.NewGuid(), [1]).Status == "rejected" && edited.SequenceEqual(File.ReadAllBytes(appendFile)), "append preserves edited note by refusing mutation");
+var concurrentKey = SourceIdentity.FromUrl("https://example.com/concurrent").Key;
+var concurrentIds = Enumerable.Range(0, 12).Select(_ => Guid.NewGuid()).ToArray();
+using var startGate = new ManualResetEventSlim(false);
+var writers = concurrentIds.Select(id => Task.Run(() => { startGate.Wait(); return (Id: id, Result: SafeVault.Append(appendLocation, concurrentKey, id, Encoding.UTF8.GetBytes("> Concurrent\n"))); })).ToArray();
+startGate.Set();
+var outcomes = await Task.WhenAll(writers);
+var concurrentFile = Path.Combine(vault, "Append", $"source-v1-{concurrentKey}.md");
+var committed = ManagedNoteFormat.Inspect(File.ReadAllBytes(concurrentFile), concurrentKey);
+Check(outcomes.Any(x => x.Result.Status == "confirmed") && outcomes.All(x => x.Result.Status == "confirmed" || x.Result is { Status: "rejected", ErrorCode: "DESTINATION_BUSY" }), "concurrent appends either confirm or report busy");
+Check(committed.SetEquals(outcomes.Where(x => x.Result.Status == "confirmed").Select(x => x.Id)), "concurrent append receipts exactly match complete file operations");
+var outsideTarget = Path.Combine(testRoot, "outside-sentinel.md");
+File.WriteAllText(outsideTarget, "outside sentinel");
+var hardlinkKey = SourceIdentity.FromUrl("https://example.com/hardlink").Key;
+var hardlinkPath = Path.Combine(vault, "Append", $"source-v1-{hardlinkKey}.md");
+if (!TestNative.CreateHardLink(hardlinkPath, outsideTarget, IntPtr.Zero)) throw new Exception("Hardlink setup failed");
+Check(SafeVault.Append(appendLocation, hardlinkKey, Guid.NewGuid(), [1]).ErrorCode == "UNSAFE_DESTINATION", "append rejects pre-existing hardlink");
+Check(File.ReadAllText(outsideTarget) == "outside sentinel", "append hardlink rejection preserves outside target");
+var appendConfigStore = new ConfigurationStore(Path.Combine(testRoot, "append-state"));
+appendConfigStore.Save(new(new(1, 1, [new("append", "Append", "obsidian", "append")], [], "append"), [appendLocation]));
+var appendSession = new NativeSession(appendConfigStore);
+var routedCapture = capture with { OperationId = Guid.NewGuid(), PageUrl = "https://example.com/routed#one" };
+Check(appendSession.Handle(new(1, Guid.NewGuid(), "capture", routedCapture)).Status == "confirmed", "native capture delivers configured append mode");
+Check(appendSession.Handle(new(1, Guid.NewGuid(), "capture", routedCapture with { OperationId = Guid.NewGuid(), PageUrl = "https://example.com/routed#two" })).Status == "confirmed", "native captures sharing source append together");
+var routedKey = SourceIdentity.FromUrl(routedCapture.PageUrl).Key;
+Check(ManagedNoteFormat.Inspect(File.ReadAllBytes(Path.Combine(vault, "Append", $"source-v1-{routedKey}.md")), routedKey).Count == 2, "native append groups fragment variants");
+Check(appendSession.Handle(new(1, Guid.NewGuid(), "capture", routedCapture with { OperationId = Guid.NewGuid(), FrameUrl = "about:blank" })).ErrorCode == "UNSUPPORTED_APPEND_SOURCE", "opaque frame cannot inherit append identity from parent page");
+
+// Stale editors must not replace a newer snapshot, even when they save simultaneously.
+var editorStore = new ConfigurationStore(Path.Combine(testRoot, "editors"));
+editorStore.Save(configuration, expectedRevision: 0);
+using var editorGate = new ManualResetEventSlim(false);
+var editors = Enumerable.Range(0, 2).Select(i => Task.Run(() =>
+{
+    editorGate.Wait();
+    try
+    {
+        new ConfigurationStore(editorStore.DataDirectory).Save(configuration with
+        {
+            Routing = configuration.Routing with { Revision = 2, Destinations = [new("research", "Editor " + i)] }
+        }, expectedRevision: 1);
+        return "saved";
+    }
+    catch (BeamKeepException ex) { return ex.Code; }
+})).ToArray();
+editorGate.Set();
+var editorOutcomes = await Task.WhenAll(editors);
+Check(editorOutcomes.Count(x => x == "saved") == 1 && editorOutcomes.Count(x => x == "CONFIGURATION_CHANGED") == 1,
+    "simultaneous editors cannot overwrite each other's changes");
+var latestEditorBytes = File.ReadAllBytes(editorStore.ConfigurationPath);
+bool staleRefused = false;
+try { editorStore.Save(configuration with { Routing = configuration.Routing with { Revision = 3 } }, expectedRevision: 1); }
+catch (BeamKeepException ex) { staleRefused = ex.Code == "CONFIGURATION_CHANGED"; }
+Check(staleRefused && latestEditorBytes.SequenceEqual(File.ReadAllBytes(editorStore.ConfigurationPath)), "stale settings save preserves the latest bytes");
+editorStore.Save(editorStore.Load() with { Routing = editorStore.Load().Routing with { Revision = 3 } }, expectedRevision: 2);
+Check(editorStore.Load().Routing.Revision == 3, "reloaded settings can be saved with the current revision");
+var absentStore = new ConfigurationStore(Path.Combine(testRoot, "missing-editor"));
+bool removedRefused = false;
+try { absentStore.Save(configuration, expectedRevision: 1); }
+catch (BeamKeepException ex) { removedRefused = ex.Code == "CONFIGURATION_CHANGED"; }
+Check(removedRefused && !File.Exists(absentStore.ConfigurationPath), "removed settings cannot be recreated by a stale editor");
+
+var markdownStore = new ConfigurationStore(Path.Combine(testRoot, "markdown-state"));
+markdownStore.Save(configuration with { Routing = configuration.Routing with { Destinations = [new("research", "Markdown", "markdown")] } });
+var markdownCapture = capture with { OperationId = Guid.NewGuid() };
+Check(new NativeSession(markdownStore).Handle(new(1, Guid.NewGuid(), "capture", markdownCapture)).Status == "confirmed",
+    "destination-neutral Markdown adapter delivers a real note");
+Check(LocalMarkdownAdapter.Deliver(new("research", "Unsupported", "remote"), location, capture).ErrorCode == "UNSUPPORTED_ADAPTER",
+    "unregistered adapter cannot silently use a local destination");
+
+// Valid maximum-length Unicode labels/IDs exceed the former 64 KiB response cap.
+var largeStore = new ConfigurationStore(Path.Combine(testRoot, "large-chooser"));
+var profiles = Enumerable.Range(0, 100).Select(i => new DestinationProfile(new string('研', 96) + i.ToString("D3"), new string('研', 200))).ToArray();
+largeStore.Save(new(new(1, 1, profiles, [], null), profiles.Select(d => location with { DestinationId = d.Id }).ToArray()));
+var largeRequest = JsonSerializer.SerializeToUtf8Bytes(new NativeRequest(1, Guid.NewGuid(), "capture", capture), ConfigurationStore.JsonOptions);
+using (var input = new MemoryStream())
+using (var output = new MemoryStream())
+{
+    byte[] prefix = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(prefix, (uint)largeRequest.Length);
+    input.Write(prefix); input.Write(largeRequest); input.Position = 0;
+    await new NativeSession(largeStore).RunAsync(input, output);
+    var responseBytes = output.ToArray();
+    Check(responseBytes.Length > 65536 && responseBytes.Length - 4 <= NativeSession.MaximumResponseBytes &&
+        BinaryPrimitives.ReadUInt32LittleEndian(responseBytes) == responseBytes.Length - 4, "maximum Unicode chooser fits the bounded native response");
+    var largeResponse = JsonSerializer.Deserialize<NativeResponse>(responseBytes.AsSpan(4), ConfigurationStore.JsonOptions)!;
+    Check(largeResponse.Status == "needsDestination" && largeResponse.Destinations?.Count == 100,
+        "all configured Unicode destinations reach the chooser");
+}
+// Existing-note destinations preserve user content and reserve operations outside
+// the vault, so replay protection does not depend on editable Markdown markers.
+var existingFolder = Path.Combine(vault, "Existing");
+Directory.CreateDirectory(existingFolder);
+var existingFile = Path.Combine(existingFolder, "Research log.md");
+byte[] originalNote = [0xef, 0xbb, 0xbf, .. Encoding.UTF8.GetBytes("---\r\ntags: [research]\r\n---\r\n# My research\r\nKeep my own words: café 🌍")];
+File.WriteAllBytes(existingFile, originalNote);
+var existingLocation = SafeVault.AuthorizeExisting("existing", vault, "Existing", "Research log.md");
+Check(existingLocation.NoteFileName == "Research log.md", "existing-note authorization records only the selected filename");
+Check(File.ReadAllBytes(existingFile).SequenceEqual(originalNote), "existing-note authorization does not modify the note");
+var existingStore = new ConfigurationStore(Path.Combine(testRoot, "existing-state"));
+var existingConfiguration = new WindowsConfiguration(new(1, 1, [new("existing", "Research log", "markdown", "append-existing")],
+    [new("x", "x.example", false, "existing"), new("y", "y.example", false, "existing")], null), [existingLocation]);
+existingStore.Save(existingConfiguration);
+Check(existingStore.Load().Locations.Single().NoteFileName == "Research log.md", "existing-note settings round-trip");
+var existingSession = new NativeSession(existingStore);
+var existingCapture = capture with { OperationId = Guid.NewGuid(), Text = "First chosen-note excerpt", PageUrl = "https://x.example/article" };
+var existingRequest = new NativeRequest(1, Guid.NewGuid(), "capture", existingCapture);
+Check(existingSession.Handle(existingRequest).Status == "confirmed", "domain X appends to the chosen existing note");
+var afterFirstExisting = File.ReadAllBytes(existingFile);
+Check(afterFirstExisting.AsSpan(0, originalNote.Length).SequenceEqual(originalNote), "append preserves BOM frontmatter Unicode and all original bytes");
+Check(Encoding.UTF8.GetString(afterFirstExisting).Contains("\r\n\r\n> First chosen\\-note excerpt\r\n"), "append separates paragraphs and follows existing CRLF line endings");
+File.AppendAllText(existingFile, "\r\nMy added observation.\r\n");
+var editedExisting = File.ReadAllBytes(existingFile);
+Check(existingSession.Handle(existingRequest).Status == "confirmed" && File.ReadAllBytes(existingFile).SequenceEqual(editedExisting), "historical receipt after a user edit leaves the note unchanged");
+var secondExisting = existingCapture with { OperationId = Guid.NewGuid(), Text = "Second source", PageUrl = "https://y.example/article" };
+Check(existingSession.Handle(new(1, Guid.NewGuid(), "capture", secondExisting)).Status == "confirmed", "domain Y appends to the same selected note after a user edit");
+Check(File.ReadAllBytes(existingFile).AsSpan(0, editedExisting.Length).SequenceEqual(editedExisting), "subsequent capture preserves user edits and earlier captures");
+Check(Directory.GetFiles(existingFolder).Length == 1, "different sources create no additional notes for an existing-note destination");
+// Obsidian-style safe save replaces the file without changing the authorized path.
+var replacement = Path.Combine(existingFolder, "editor-save.tmp");
+File.WriteAllText(replacement, "# Rewritten by the editor\n\nNew content.\n");
+File.Move(replacement, existingFile, overwrite: true);
+var replacementBytes = File.ReadAllBytes(existingFile);
+Check(new NativeSession(new ConfigurationStore(existingStore.DataDirectory)).Handle(existingRequest).Status == "confirmed" &&
+    File.ReadAllBytes(existingFile).SequenceEqual(replacementBytes), "replay protection survives note replacement and a fresh native session");
+Check(existingSession.Handle(new(1, Guid.NewGuid(), "capture", secondExisting with { OperationId = Guid.NewGuid() })).Status == "confirmed" &&
+    File.ReadAllBytes(existingFile).AsSpan(0, replacementBytes.Length).SequenceEqual(replacementBytes), "new captures accept an editor's ordinary file replacement");
+var reservations = Path.Combine(existingStore.DataDirectory, "append-operations");
+Check(Directory.GetFiles(reservations).All(p => File.ReadAllText(p) == "beamkeep-append-reservation-v1\n"), "operation receipts contain neither captured text nor destination paths");
+var interruptedId = Guid.NewGuid();
+File.WriteAllText(Path.Combine(reservations, $"{interruptedId:N}.reserved"), "");
+var beforeInterruptedReplay = File.ReadAllBytes(existingFile);
+Check(existingSession.Handle(new(1, Guid.NewGuid(), "capture", existingCapture with { OperationId = interruptedId })).Status == "unknown" &&
+    File.ReadAllBytes(existingFile).SequenceEqual(beforeInterruptedReplay), "an incomplete durable reservation prevents append after a simulated interrupted attempt");
+var busyId = Guid.NewGuid();
+using (var held = new FileStream(existingFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    Check(SafeVault.AppendExisting(existingLocation, busyId, Encoding.UTF8.GetBytes("> Busy\n"), existingStore.DataDirectory).ErrorCode == "DESTINATION_BUSY", "locked existing note reports busy before mutation");
+Check(!File.Exists(Path.Combine(reservations, $"{busyId:N}.reserved")), "preflight busy rejection does not reserve an operation");
+Check(SafeVault.AppendExisting(existingLocation, busyId, Encoding.UTF8.GetBytes("> Busy\n"), existingStore.DataDirectory).Status == "confirmed", "a rejected busy operation can be retried after the lock is released");
+using var existingGate = new ManualResetEventSlim(false);
+var existingWriters = Enumerable.Range(0, 12).Select(_ => Task.Run(() => {
+    var op = Guid.NewGuid(); existingGate.Wait();
+    return (Id: op, Result: SafeVault.AppendExisting(existingLocation, op, Encoding.UTF8.GetBytes($"> {op:N}\n"), existingStore.DataDirectory));
+})).ToArray();
+existingGate.Set();
+var existingOutcomes = await Task.WhenAll(existingWriters);
+string concurrentExistingText = File.ReadAllText(existingFile);
+Check(existingOutcomes.Any(x => x.Result.Status == "confirmed") && existingOutcomes.All(x => x.Result.Status == "confirmed" || x.Result is { Status: "rejected", ErrorCode: "DESTINATION_BUSY" }), "concurrent existing-note writers confirm or reject as busy");
+Check(existingOutcomes.All(x => concurrentExistingText.Contains(x.Id.ToString("N")) == (x.Result.Status == "confirmed")), "existing-note concurrency receipts match the appended captures");
+async Task<(Guid Id, NativeResponse Response)> ProcessAppend(Guid op)
+{
+    var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "BeamKeep.Windows.Tests.exe"))
+    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+    info.ArgumentList.Add("--existing-note-probe"); info.ArgumentList.Add(existingStore.DataDirectory); info.ArgumentList.Add(op.ToString());
+    using var process = System.Diagnostics.Process.Start(info) ?? throw new Exception("Probe did not launch");
+    var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    try { await process.WaitForExitAsync(timeout.Token); }
+    catch (OperationCanceledException) { process.Kill(); throw new Exception("Probe timed out"); }
+    if (process.ExitCode != 0 || (await errors).Length != 0) throw new Exception("Probe failed");
+    return (op, JsonSerializer.Deserialize<NativeResponse>(await output, ConfigurationStore.JsonOptions)!);
+}
+var processOutcomes = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => ProcessAppend(Guid.NewGuid())));
+var processNote = File.ReadAllText(existingFile);
+Check(processOutcomes.Any(x => x.Response.Status == "confirmed") && processOutcomes.All(x => x.Response.Status == "confirmed" || x.Response is { Status: "rejected", ErrorCode: "DESTINATION_BUSY" }), "separate native-session processes confirm or reject as busy");
+Check(processOutcomes.All(x => processNote.Contains(x.Id.ToString("N")) == (x.Response.Status == "confirmed")), "cross-process delivery receipts exactly match existing-note content");
+var duplicateProcessId = Guid.NewGuid();
+var duplicateOutcomes = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => ProcessAppend(duplicateProcessId)));
+var duplicateText = File.ReadAllText(existingFile);
+Check(duplicateOutcomes.Any(x => x.Response.Status == "confirmed") && duplicateText.Split(duplicateProcessId.ToString("N")).Length == 2 &&
+    duplicateOutcomes.All(x => x.Response.Status is "confirmed" or "unknown" || x.Response is { Status: "rejected", ErrorCode: "DESTINATION_BUSY" }), "competing processes delivering one operation append exactly once");
+var otherExistingFile = Path.Combine(existingFolder, "Other.md");
+File.WriteAllText(otherExistingFile, "# Another note\n");
+var otherLocation = SafeVault.AuthorizeExisting("other", vault, "Existing", "Other.md");
+Check(SafeVault.AppendExisting(otherLocation, duplicateProcessId, [65], existingStore.DataDirectory).Status == "unknown" &&
+    File.ReadAllText(otherExistingFile) == "# Another note\n", "the same operation cannot be replayed into another existing-note destination");
+var absentReservationDirectory = Path.Combine(testRoot, "absent-reservation-state");
+var beforeMissingState = File.ReadAllBytes(existingFile);
+Check(SafeVault.AppendExisting(existingLocation, Guid.NewGuid(), [65], absentReservationDirectory).Status == "rejected" &&
+    File.ReadAllBytes(existingFile).SequenceEqual(beforeMissingState), "unavailable reservation storage prevents note mutation");
+File.Delete(existingFile);
+Check(SafeVault.AppendExisting(existingLocation, Guid.NewGuid(), [1], existingStore.DataDirectory).ErrorCode == "DESTINATION_UNAVAILABLE" && !File.Exists(existingFile), "a removed existing note is never silently recreated");
+if (!TestNative.CreateHardLink(existingFile, outsideTarget, IntPtr.Zero)) throw new Exception("Existing-note hardlink setup failed");
+Check(SafeVault.AppendExisting(existingLocation, Guid.NewGuid(), [1], existingStore.DataDirectory).ErrorCode == "UNSAFE_DESTINATION" && File.ReadAllText(outsideTarget) == "outside sentinel", "existing-note append rejects hardlinks without touching their targets");
+bool hardlinkAuthorizationRefused = false;
+try { SafeVault.AuthorizeExisting("bad", vault, "Existing", "Research log.md"); } catch (BeamKeepException ex) { hardlinkAuthorizationRefused = ex.Code == "UNSAFE_DESTINATION"; }
+Check(hardlinkAuthorizationRefused, "note picker authorization rejects a hardlinked file");
+File.Delete(existingFile);
+foreach (var invalidBytes in new byte[][] { [0xff, 0xfe, 65, 0], [0xc3, 0x28], [65, 0, 66] })
+{
+    File.WriteAllBytes(existingFile, invalidBytes);
+    var encodingOperation = Guid.NewGuid();
+    Check(SafeVault.AppendExisting(existingLocation, encodingOperation, [65], existingStore.DataDirectory).ErrorCode == "INVALID_NOTE_ENCODING" &&
+        File.ReadAllBytes(existingFile).SequenceEqual(invalidBytes) && !File.Exists(Path.Combine(reservations, $"{encodingOperation:N}.reserved")), "invalid or UTF-16 existing note is preserved without reserving or appending");
+}
+File.WriteAllBytes(existingFile, []);
+Check(SafeVault.AppendExisting(existingLocation, Guid.NewGuid(), Encoding.UTF8.GetBytes("> Empty note\n"), existingStore.DataDirectory).Status == "confirmed" &&
+    File.ReadAllText(existingFile) == "> Empty note\n", "an empty existing Markdown note receives its first capture");
+Check(SafeVault.AppendExisting(existingLocation with { FolderIdentity = "changed" }, Guid.NewGuid(), [65], existingStore.DataDirectory).ErrorCode == "DESTINATION_CHANGED", "existing-note delivery still pins its authorized folder identity");
+File.WriteAllBytes(existingFile, Enumerable.Repeat((byte)' ', ManagedNoteFormat.MaximumNoteBytes).ToArray());
+var oversizeOperation = Guid.NewGuid();
+Check(SafeVault.AppendExisting(existingLocation, oversizeOperation, [65], existingStore.DataDirectory).ErrorCode == "NOTE_TOO_LARGE" &&
+    new FileInfo(existingFile).Length == ManagedNoteFormat.MaximumNoteBytes && !File.Exists(Path.Combine(reservations, $"{oversizeOperation:N}.reserved")), "oversize append is rejected before mutation or reservation");
+foreach (var invalidName in new[] { "../outside.md", "..\\outside.md", "C:\\outside.md", "note.md:stream", "NUL.md", "note.txt", "note.md.", "" })
+{
+    bool refused = false;
+    try { existingStore.Save(existingConfiguration with { Locations = [existingLocation with { NoteFileName = invalidName }] }); }
+    catch (BeamKeepException ex) { refused = ex.Code == "INVALID_CONFIGURATION"; }
+    Check(refused, "invalid existing-note filename refused in settings: " + invalidName);
+}
+foreach (var badExisting in new[] {
+    existingConfiguration with { Locations = [existingLocation with { NoteFileName = null }] },
+    existingConfiguration with { Routing = existingConfiguration.Routing with { Destinations = [new("existing", "Wrong mode", "markdown", "create")] } }
+})
+{
+    bool refused = false;
+    try { ConfigurationStore.Validate(badExisting); } catch (BeamKeepException ex) { refused = ex.Code == "INVALID_CONFIGURATION"; }
+    Check(refused, "existing-note metadata and destination mode must agree");
+}
+var legacyOptions = new JsonSerializerOptions(ConfigurationStore.JsonOptions) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+var legacyConfiguration = JsonSerializer.Deserialize<WindowsConfiguration>(JsonSerializer.Serialize(configuration, legacyOptions), ConfigurationStore.JsonOptions)!;
+ConfigurationStore.Validate(legacyConfiguration);
+Check(legacyConfiguration.Locations.Single().NoteFileName is null, "old configurations without noteFileName remain compatible");
+var uiStore = new ConfigurationStore(Path.Combine(testRoot, "ui-editor"));
+uiStore.Save(configuration);
+var uiEditor = new ConfigurationEditor(uiStore);
+uiEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = "research" } });
+Check(uiEditor.Current.Routing.DefaultDestinationId == "research" && uiEditor.UndoCount == 1 && uiStore.Load().Routing.Revision == 2, "settings editor commits and records a reversible snapshot");
+uiEditor.Undo();
+Check(uiEditor.Current.Routing.DefaultDestinationId is null && uiEditor.UndoCount == 0 && uiStore.Load().Routing.Revision == 3 && File.Exists(file), "settings undo restores routing with a new revision and leaves notes intact");
+uiEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = "research" } });
+var otherEditor = new ConfigurationEditor(uiStore);
+otherEditor.Commit(c => c with { Routing = c.Routing with { Destinations = [new("research", "Renamed elsewhere")] } });
+var beforeUiConflict = File.ReadAllBytes(uiStore.ConfigurationPath);
+bool staleUndo = false;
+try { uiEditor.Undo(); } catch (BeamKeepException ex) { staleUndo = ex.Code == "CONFIGURATION_CHANGED"; }
+Check(staleUndo && uiEditor.UndoCount == 1 && File.ReadAllBytes(uiStore.ConfigurationPath).SequenceEqual(beforeUiConflict), "stale undo preserves newer settings and its recovery snapshot");
+uiEditor.Reload();
+Check(uiEditor.Current.Routing.Destinations.Single().Label == "Renamed elsewhere" && uiEditor.UndoCount == 0, "reload adopts saved settings and clears stale undo history");
+var uiSnapshot = uiEditor.Current;
+bool invalidUiSave = false;
+try { uiEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = "absent" } }); } catch (BeamKeepException ex) { invalidUiSave = ex.Code == "INVALID_CONFIGURATION"; }
+Check(invalidUiSave && uiEditor.Current == uiSnapshot && uiEditor.UndoCount == 0 && File.ReadAllBytes(uiStore.ConfigurationPath).SequenceEqual(beforeUiConflict), "invalid edit preserves both the visible snapshot and saved settings");
+for (int i = 0; i < 23; i++) uiEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = i % 2 == 0 ? "research" : null } });
+Check(uiEditor.UndoCount == 20, "settings undo history is bounded to twenty snapshots");
+var brokenUiStore = new ConfigurationStore(Path.Combine(testRoot, "broken-ui-editor"));
+Directory.CreateDirectory(brokenUiStore.DataDirectory); File.WriteAllText(brokenUiStore.ConfigurationPath, "{broken");
+var brokenUiEditor = new ConfigurationEditor(brokenUiStore); bool brokenUiRefused = false;
+try { brokenUiEditor.Commit(_ => configuration); } catch (BeamKeepException) { brokenUiRefused = true; }
+Check(!brokenUiEditor.CanSave && brokenUiRefused && File.ReadAllText(brokenUiStore.ConfigurationPath) == "{broken", "unreadable settings cannot be replaced by a blank editor");
+var firstUiStore = new ConfigurationStore(Path.Combine(testRoot, "first-ui-editor"));
+var firstUiEditor = new ConfigurationEditor(firstUiStore); firstUiEditor.Commit(_ => configuration);
+Check(firstUiEditor.CanSave && firstUiStore.Load().Routing.Destinations.Count == 1, "a first-use editor can safely create its initial settings");
+// Recovery evidence is historical and never depends on editable Markdown markers.
+var recoveryStore = new ConfigurationStore(Path.Combine(testRoot, "recovery-state"));
+var recoveryLocation = location with { DestinationId = "recovery" };
+var recoveryConfiguration = new WindowsConfiguration(new(1, 1,
+    [new("recovery", "Recovery", "markdown", "append"), new("other", "Other", "markdown", "append")], [], "recovery"),
+    [recoveryLocation, recoveryLocation with { DestinationId = "other" }]);
+recoveryStore.Save(recoveryConfiguration);
+var recoverySession = new NativeSession(recoveryStore);
+var recoveredCapture = capture with { OperationId = Guid.NewGuid(), PageUrl = "https://recovery.example/article", Title = "TITLE-PRIVACY-CANARY" };
+var recoveredRequest = new NativeRequest(1, Guid.NewGuid(), "capture", recoveredCapture);
+Check(recoverySession.Handle(recoveredRequest).Status == "confirmed", "journal confirms grouped delivery");
+var recoveryFile = Path.Combine(vault, "Research", $"source-v1-{SourceIdentity.FromUrl(recoveredCapture.PageUrl).Key}.md");
+File.WriteAllBytes(recoveryFile, ManagedNoteFormat.Start(SourceIdentity.FromUrl(recoveredCapture.PageUrl).Key));
+var strippedBytes = File.ReadAllBytes(recoveryFile);
+Check(recoverySession.Handle(recoveredRequest).Status == "confirmed" && File.ReadAllBytes(recoveryFile).SequenceEqual(strippedBytes), "removing a note operation marker cannot cause duplicate delivery");
+Check(recoverySession.Handle(recoveredRequest with { Capture = recoveredCapture with { Text = "different" } }).ErrorCode == "OPERATION_ID_REUSED", "same ID with changed content rejected");
+Check(recoverySession.Handle(recoveredRequest with { Capture = recoveredCapture with { PageUrl = "https://different.example/" } }).ErrorCode == "OPERATION_ID_REUSED", "same ID with changed source rejected");
+Check(recoverySession.Handle(recoveredRequest with { DestinationId = "other" }).ErrorCode == "OPERATION_ID_REUSED", "same ID cannot deliver to another configured destination");
+var journalDirectory = Path.Combine(recoveryStore.DataDirectory, "operations-v1");
+var journalTexts = string.Join("\n", Directory.GetFiles(journalDirectory, "*.jsonl").Select(File.ReadAllText));
+Check(!journalTexts.Contains("CANARY") && !journalTexts.Contains("recovery.example") && !journalTexts.Contains(vault), "journal contains no capture, title, URL or note path canaries");
+var statusRequest = new NativeRequest(1, Guid.NewGuid(), "status", OperationId: recoveredCapture.OperationId);
+Check(recoverySession.Handle(statusRequest) is { Status: "confirmed", EvidenceScope: "localFilesystem", DestinationLabel: null }, "status returns original local evidence with no current destination label");
+File.Move(recoveryStore.ConfigurationPath, recoveryStore.ConfigurationPath + ".temporarily-missing");
+Check(recoverySession.Handle(statusRequest).Status == "confirmed", "receipt lookup works independently of current configuration");
+File.Move(recoveryStore.ConfigurationPath + ".temporarily-missing", recoveryStore.ConfigurationPath);
+Check(recoverySession.Handle(statusRequest with { Capture = recoveredCapture }).ErrorCode == "INVALID_MESSAGE", "status rejects capture content");
+Check(recoverySession.Handle(statusRequest with { OperationId = Guid.Empty }).ErrorCode == "INVALID_MESSAGE", "status requires a nonempty operation ID");
+Check(recoverySession.Handle(statusRequest with { OperationId = Guid.NewGuid() }).Status == "unknown", "missing receipt is uncertain rather than a known failed write");
+var journalFile = Path.Combine(journalDirectory, $"{recoveredCapture.OperationId:N}.jsonl");
+var validJournal = File.ReadAllBytes(journalFile);
+string originalJournal = Encoding.UTF8.GetString(validJournal);
+File.WriteAllText(journalFile, originalJournal.Replace("\"status\":\"confirmed\"", "\"status\":\"rejected\"", StringComparison.Ordinal));
+Check(recoverySession.Handle(statusRequest).Status == "unknown", "tampered terminal evidence fails authentication");
+File.WriteAllBytes(journalFile, validJournal[..^10]);
+Check(recoverySession.Handle(statusRequest).Status == "unknown" && recoverySession.Handle(recoveredRequest).Status == "unknown" &&
+    File.ReadAllBytes(recoveryFile).SequenceEqual(strippedBytes), "torn terminal record never authorizes a retry");
+File.WriteAllBytes(journalFile, validJournal);
+File.Move(Path.Combine(journalDirectory, "key.dpapi"), Path.Combine(journalDirectory, "key.saved"));
+Check(recoverySession.Handle(statusRequest).Status == "unknown" && !File.Exists(Path.Combine(journalDirectory, "key.dpapi")), "status is read-only when its protected key is missing");
+File.Move(Path.Combine(journalDirectory, "key.saved"), Path.Combine(journalDirectory, "key.dpapi"));
+recoveryConfiguration = recoveryConfiguration with { Routing = recoveryConfiguration.Routing with { Revision = 2,
+    Destinations = [new("recovery", "Renamed", "markdown", "create")], DefaultDestinationId = "recovery" }, Locations = [recoveryLocation] };
+recoveryStore.Save(recoveryConfiguration);
+Check(recoverySession.Handle(recoveredRequest) is { Status: "confirmed", DestinationLabel: null } &&
+    !File.Exists(Path.Combine(vault, "Research", $"capture-{recoveredCapture.OperationId:N}.md")), "changing the configured mode cannot replay a completed operation");
+foreach (var phase in new[] { "intent", "written", "terminal" })
+{
+    Guid op = Guid.NewGuid();
+    var processInfo = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "BeamKeep.Windows.Tests.exe"))
+    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var argument in new[] { "--journal-crash-probe", recoveryStore.DataDirectory, op.ToString(), phase }) processInfo.ArgumentList.Add(argument);
+    using var child = System.Diagnostics.Process.Start(processInfo) ?? throw new Exception("Crash probe did not start.");
+    string? ready = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+    if (ready != "READY") throw new Exception("Crash probe failed before stage: " + phase);
+    child.Kill(); await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+    var crashStatus = recoverySession.Handle(new(1, Guid.NewGuid(), "status", OperationId: op));
+    Check(crashStatus.Status is "confirmed" or "unknown", "immediate killed-writer lookup never claims a known failure");
+    // Windows can briefly keep the killed writer's exclusive file object busy.
+    // Poll only STATUS, never the delivery, to assert the quiescent receipt.
+    for (int attempt = 0; attempt < 50 && crashStatus.ErrorCode == "JOURNAL_UNAVAILABLE"; attempt++)
+    {
+        await Task.Delay(100);
+        crashStatus = recoverySession.Handle(new(1, Guid.NewGuid(), "status", OperationId: op));
+    }
+    var crashCapture = new CapturePayload(op, op.ToString("N"), "https://crash.example/", null, "Crash probe", DateTimeOffset.Parse("2026-10-03T12:00:00Z"));
+    string crashFile = Path.Combine(vault, "Research", $"capture-{op:N}.md");
+    var before = File.Exists(crashFile) ? File.ReadAllBytes(crashFile) : null;
+    Check(crashStatus.Status == (phase == "terminal" ? "confirmed" : "unknown"), "actual process kill after " + phase + " has correct receipt semantics (" + crashStatus.ErrorCode + ")");
+    Check(recoverySession.Handle(new(1, Guid.NewGuid(), "capture", crashCapture)).Status == crashStatus.Status &&
+        (before is null ? !File.Exists(crashFile) : File.ReadAllBytes(crashFile).SequenceEqual(before)), "actual process kill after " + phase + " never duplicates delivery");
+}
+var lostResponseCapture = capture with { OperationId = Guid.NewGuid() };
+byte[] lostMessage = JsonSerializer.SerializeToUtf8Bytes(new NativeRequest(1, Guid.NewGuid(), "capture", lostResponseCapture), ConfigurationStore.JsonOptions);
+using (var input = new MemoryStream())
+using (var output = new LostResponseStream())
+{
+    byte[] prefix = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(prefix, (uint)lostMessage.Length);
+    input.Write(prefix); input.Write(lostMessage); input.Position = 0;
+    bool lost = false;
+    try { await recoverySession.RunAsync(input, output); } catch (IOException) { lost = true; }
+    Check(lost && recoverySession.Handle(new(1, Guid.NewGuid(), "status", OperationId: lostResponseCapture.OperationId)).Status == "confirmed", "native response transport loss retains verified local evidence");
+}
+Console.WriteLine($"{count} Windows integration checks passed. Artifacts retained in the test output directory.");
+
+
+internal static class TestNative
+{
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    internal static extern bool CreateHardLink(string path, string existing, IntPtr security);
+}
+
+internal sealed class LostResponseStream : MemoryStream
+{
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+        ValueTask.FromException(new IOException("Simulated response transport loss."));
+}
+

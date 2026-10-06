@@ -1,0 +1,200 @@
+1|C|ENG4|Measure actual writes and rendered UI instead of treating code or screenshots as universal proxies.
+2|A|UI2|Add persistent labels, native keyboard operation, focus cues and high-contrast-aware colors.
+3|A|UI1|The target remains passages in notes, so orient screens around that outcome.
+4|C|ENG4|Polish appearance while separately validating task and filesystem behavior.
+5|A|UI3|Concrete button labels and disabled incomplete actions reveal valid operations.
+6|A|UI2|Use aligned fields, consistent margins and a stable sidebar.
+7|C|ENG4|Review the prior UI against the supplied workflow rather than accepting its first layout.
+8|N|NONE|Humanlike characters would imply understanding the app does not have.
+9|C|UI5|Reserve explicit problem styling for real failures rather than decorative danger cues.
+10|N|NONE|Animation is unnecessary for these immediate settings transitions.
+11|N|NONE|Naturalness is not evidence that a software design is safer or clearer.
+12|C|UI2|Use familiar settings conventions without claiming universal psychological archetypes.
+13|C|ENG2|Use explicit adapters and state boundaries; avoid speculative system archetype machinery.
+14|N|NONE|No people are ranked or judged by appearance.
+15|N|NONE|Cute visual cues are unnecessary and do not establish trustworthiness.
+16|A|ENG1|Improve hidden snapshot and persistence boundaries alongside the visible UI.
+17|N|NONE|Nature imagery would consume space without explaining capture.
+18|C|ENG4|Keep design hypotheses separate from observed functionality and usability evidence.
+19|C|ENG2|Small explicit modules reduce coordination needs; no agent swarm is introduced.
+20|P|ENG4|Retain malformed-message, privacy-canary and failed-promotion checks.
+21|A|UI6|Document features, architecture, workflow and recovery so knowledge remains transferable.
+22|N|NONE|Room ceiling height has no justified application to this settings window.
+23|C|ENG4|Check validation, storage, session state and UI instead of assuming one cause.
+24|P|ENG3|Preserve existing retry, managed-content and containment safeguards after reviewing their purpose.
+25|C|UI6|Distinguish supported local capture from future network and sync work.
+26|N|NONE|Do not covertly condition users through rewards or alarming associations.
+27|C|UI2|Use simple complete sections; perceptual closure is not a reason to hide controls.
+28|N|NONE|Do not exploit inconsistency between a user's beliefs and behavior.
+29|C|UI2|Color carries consistent state and hierarchy, without color-psychology claims.
+30|A|UI2|Apply a restrained palette and verify legibility and high-contrast behavior.
+31|N|NONE|No coordinated animation is required for semantic grouping.
+32|A|UI3|Describe save modes in comparable terms: target, grouping and edit behavior.
+33|P|UI3|Native removal confirmation explains consequences and defaults to cancellation.
+34|C|ENG4|Check failure scenarios and actual artifacts rather than only successful examples.
+35|A|UI2|Shared components and labels preserve the meaning of repeated controls.
+36|A|UI3|Constrain modes, targets and incomplete submissions before saving.
+37|C|UI2|Modest corner rounding is a visual choice, not evidence of safer behavior.
+38|A|UI6|Keep simple actions visible and advanced recovery details discoverable.
+39|C|ENG2|Share genuinely repeated control and mode knowledge without generic frameworks.
+40|C|ENG2|Choose module boundaries from app responsibilities rather than team topology.
+41|C|UI1|Prioritize clearer capture setup over expensive unrelated features.
+42|C|ENG4|Use fresh runtime inspection and regression checks; no independent user study is claimed.
+43|N|NONE|Crowd aggregation is unnecessary without independent audience evidence.
+44|P|ENG3|Prevent uncertain writes from entering automatic retry loops.
+45|C|UI3|Make the authorized vault and target legible; physical crime prevention is out of scope.
+46|C|UI6|Explain causes through an example and feature map rather than a wall of instructions.
+47|C|UI2|One coherent control system is preferable to averaging unrelated visual proposals.
+48|A|UI4|Honor the supplied X/Y research workflow rather than forcing one website per note.
+49|A|ENG4|Trace recommendations to changes, tests, runtime inspection and documentation.
+50|D|NONE|Broad rollout strategy requires release and audience evidence beyond this developer build.
+51|C|ENG4|Use the existing functional constraints and runnable slices instead of speculative specifications.
+52|N|NONE|Human relationship-network limits do not determine settings architecture.
+53|C|ENG4|State verification limits; successful compilation does not prove usability or sync.
+54|A|UI1|Make the first destination the clear overview entry point.
+55|A|UI3|Prevent blank-name submissions and reveal target differences before selection.
+56|A|UI5|Treat mistakes as expected and provide specific correction without blame.
+57|C|ENG4|Avoid claiming user satisfaction from a developer's favorable impression.
+58|N|NONE|Repeated prompts and exposure should not manufacture trust.
+59|N|NONE|Faces do not help identify local note destinations.
+60|N|NONE|Face framing is unrelated to this utility and must not imply competence.
+61|P|ENG3|Keep bounded captures, note sizes and native responses as explicit safeguards.
+62|C|UI1|Product style and ideology remain subordinate to reliable note capture.
+63|P|ENG3|Do not add cloud, social or AI features merely because the advice mentions them.
+64|A|UI5|Actions report progress, completion, rejection and uncertainty plainly.
+65|A|ENG4|Feed build, test and screenshot evidence into the next change.
+66|N|NONE|A number sequence does not justify this app's spacing or proportions.
+67|A|UI2|Distinguish the task surface, secondary navigation and status area clearly.
+68|P|ENG3|Start from explicit local files, selected text and authorized routing rather than assumed syncing.
+69|A|UI2|Provide comfortably sized actions with space between them.
+70|A|UI1|Organize settings by task category, rules by priority and destinations by name.
+71|C|UI5|Show real checking state; no queue position or percentage is invented.
+72|C|ENG2|Keep extension points narrow rather than adding unlimited customization.
+73|P|ENG3|Captures retain research-page focus without an automatic window switch.
+74|A|ENG1|Offer bounded settings undo and preserve data on rejected changes.
+75|A|UI2|Use visual hierarchy to support the research task rather than compete with it.
+76|C|UI3|Describe save-mode tradeoffs truthfully without nudging toward hidden behavior.
+77|C|UI5|Use concrete recovery actions without treating this as an emergency-control system.
+78|P|ENG3|Evolve the already working capture pipeline rather than replacing it wholesale.
+79|N|NONE|Streaks, points and rewards would add distraction to note taking.
+80|P|ENG3|Keep strict payload, configuration, path and encoding validation.
+81|P|ENG3|Rules automate a validated explicit transfer; unsafe capture remains refused.
+82|N|NONE|Glossy surfaces do not improve legibility or task understanding.
+83|N|NONE|The golden ratio is not a requirement for usable controls.
+84|C|UI2|Use consistent vertical flow to communicate sequence, without unnecessary motion.
+85|C|ENG4|Test assumptions and failures rather than accepting agreement as evidence.
+86|C|UI2|Use natural top-to-bottom reading order; do not enforce a universal scanning diagram.
+87|A|UI6|Keep ordinary guidance quiet and avoid repeated warning walls.
+88|A|UI5|Describe the observed problem and fix without assigning motives or blame.
+89|A|UI3|Offer three distinct modes and reveal only the selected mode's requirements.
+90|A|UI1|Prioritize functionality, reliable writes and clarity before decorative delight.
+91|A|UI2|Use accent color for the selected page and primary action sparingly.
+92|A|UI2|Leave breathing room instead of filling every region with generated content.
+93|C|ENG4|Record what each experiment establishes and what remains untested.
+94|C|UI2|Text labels are sufficient; ambiguous icon-only actions are avoided.
+95|N|NONE|A vivid research example must not replace evidence about all users.
+96|C|UI3|Meaningful naming supports ownership without requiring needless effort.
+97|A|UI5|Keep the result visible near its action, not merely present somewhere on screen.
+98|A|UI2|Use consistent semantics and retain the existing browser shortcut.
+99|A|UI6|Lead help and the guide with workflow and outcomes before technical constraints.
+100|C|ENG4|Keep this refactor bounded; no precise delivery-cost claim is fabricated.
+101|A|ENG4|Build, inspect, correct and verify the runnable UI incrementally.
+102|C|UI1|Fix basic clarity and reliability before optional delight features.
+103|A|ENG2|Retain WPF and a small shared control layer instead of adding a large framework.
+104|A|ENG4|Apply accepted recommendations in code and checks, not only in a report.
+105|A|UI1|Explain the first-use sequence and provide concrete destination examples.
+106|N|NONE|Pricing psychology does not belong in a local developer utility.
+107|A|UI2|Use readable fonts, adequate contrast and wrapping at supported widths.
+108|C|ENG4|This is an incremental improvement, not an invention claim.
+109|A|ENG2|Shared write-mode knowledge and editor state address high-impact sources of drift.
+110|N|NONE|Facial attractiveness is irrelevant and inappropriate as a quality criterion.
+111|N|NONE|The interface should not imply sentience through face-like design.
+112|A|ENG1|Separate page presentation, reusable controls and guarded editor state.
+113|A|UI4|Present each website rule with its destination and explicit priority.
+114|C|ENG2|Choose native WPF reuse because it fits this repository, not from tool fashion.
+115|C|UI2|Update the layout while preserving familiar Windows controls and capture conventions.
+116|A|UI6|Explain the causal route from selection to a local Markdown note.
+117|C|UI1|Reduce memory burden through visible choices without enforcing a seven-item rule.
+118|A|UI2|Native fields and pickers provide familiar behavior where the analogy is real.
+119|C|ENG3|Preserve the validated local slice instead of claiming a production MVP release.
+120|A|UI6|Use the concrete X/Y example and feature map as retrieval aids.
+121|A|ENG2|Small page modules, editor state and mode metadata have explicit responsibilities.
+122|C|ENG4|Deliver verified improvements without pretending all future qualification is complete.
+123|C|ENG3|Fail safely when the host is unavailable; speculative redundant hosts are unnecessary.
+124|N|NONE|No statistical population is modeled and no normal distribution is assumed.
+125|A|ENG4|Assess supplied advice on usefulness rather than its external origin.
+126|C|UI3|Show a safe create default while keeping alternatives equally understandable.
+127|A|UI4|Number rules from top to bottom in their actual evaluation order.
+128|A|ENG2|Prefer a small component layer over an equally effective complex framework.
+129|N|NONE|No rewards or punishments are added to shape research habits.
+130|N|NONE|Fine angular discrimination is irrelevant to text-based settings.
+131|C|ENG4|Evaluate unusual suggestions through bounded experiments rather than unsupported dismissal.
+132|C|ENG4|A uniform agreement score is not evidence; the ledger includes limits and refusals.
+133|C|UI1|Concentrate work on destination clarity and routing rather than unmeasured feature counts.
+134|A|UI5|Give completion and failure recovery clear, honest endings.
+135|A|UI3|Remove repeated explanations and block incomplete actions before launching dialogs.
+136|D|NONE|Preference and performance need real user evidence beyond this development run.
+137|N|NONE|Three-dimensional depth is unnecessary for local capture settings.
+138|N|NONE|Do not optimize usage metrics in ways that encourage unnecessary captures.
+139|C|UI2|Use understandable action names; cross-language sound symbolism is not needed.
+140|A|UI6|Provide actual screenshots and a feature map alongside textual instructions.
+141|N|NONE|Do not infer interface or play preferences from sex or gender.
+142|A|UI3|Constrained controls and validation prevent predictable selection and naming mistakes.
+143|P|ENG3|Avoid unrelated optimization of the verified filesystem path.
+144|C|UI1|Contextual examples explain the task without covert persuasion.
+145|C|ENG4|Use the advice to improve research capture, not to add ceremonial infrastructure.
+146|D|NONE|Release lifecycle investment remains governed by the existing production plan.
+147|A|UI6|Show mode-specific constraints and expandable technical recovery detail.
+148|A|UI6|Remove redundant warning paragraphs from primary settings screens.
+149|C|UI3|Each summary conveys name, mode and target without ambiguous overloaded symbols.
+150|N|NONE|Physical prospect-refuge effects are not established for this settings window.
+151|C|ENG4|A runnable preview helps check this refactor without shipping a parallel mockup.
+152|A|UI2|Place related labels, hints, errors and actions near each other.
+153|A|UI6|Use ordinary language and explain unfamiliar concepts with examples.
+154|N|NONE|The product should not create obligations or pressure to share.
+155|A|UI3|Show modes and destinations so users recognize rather than remember them.
+156|P|ENG3|Keep previous settings snapshots and independent safeguards where they already matter.
+157|C|UI1|The setup mental model is the observed bottleneck; no throughput claim is made.
+158|A|ENG4|Fix underlying coupling and unclear semantics rather than simply recoloring controls.
+159|A|UI6|Explain destinations using familiar folders, notes and a running research log.
+160|N|NONE|Rule-of-thirds composition is unnecessary for these forms.
+161|C|ENG2|Keep UI effects local to their page and persistence effects inside the editor.
+162|C|ENG4|Choose a verified, understandable solution rather than endless stylistic optimization.
+163|N|NONE|Savanna imagery has no demonstrated value in a research settings window.
+164|A|UI2|Check the supported minimum window size and longer destination lists separately.
+165|N|NONE|Do not invent scarcity or urgency; chooser expiry reflects actual retained-state limits.
+166|C|ENG4|State that synthetic scenarios do not represent every user or sync provider.
+167|A|UI2|Reuse coherent controls across pages while preserving mode distinctions.
+168|A|UI1|Keep the main task at the start and the action result easy to find.
+169|C|UI1|First-use steps support progress without behavior-shaping rewards.
+170|A|UI6|Prioritize actionable information and move technical detail out of ordinary forms.
+171|A|UI2|Similar buttons indicate related actions; danger and primary actions remain distinct.
+172|N|NONE|No popularity counts, testimonials or fabricated consensus are added.
+173|N|NONE|This local utility introduces no shared-resource reward system.
+174|C|ENG3|Preserve stored settings and capture conventions while improving navigation deliberately.
+175|C|UI6|Use concise concrete instructions, without optimizing for viral sharing.
+176|A|UI6|The X/Y research scenario explains cause and effect without invented user testimony.
+177|C|ENG4|Inspect the native app as well as tests instead of relying only on easy DOM evidence.
+178|N|NONE|Physical solids, frames and shells do not prescribe software architecture.
+179|C|ENG4|Change a design when evidence warrants it, not to justify time already spent.
+180|N|NONE|Avoid exaggerated attention cues that compete with research.
+181|P|ENG4|Include rejected, interrupted, locked and cancelled outcomes in verification.
+182|P|ENG3|Retain independent checks at messages, configuration, paths, handles and receipts.
+183|C|UI2|Use balanced alignment while allowing asymmetry for task hierarchy.
+184|A|ENG4|Combine fast core checks, Windows integration and native runtime inspection.
+185|C|UI5|Reserve problem emphasis for real failures without alarm fatigue.
+186|N|NONE|Lighting effects add no information to native controls.
+187|N|NONE|There is no avatar or embodied agent to justify human resemblance.
+188|C|ENG4|Screenshots and synthetic checks may affect interaction; no intrusive telemetry is added.
+189|A|UI2|Bound destination and rule sections according to actual relationships.
+190|A|UI1|Use the clarified research objective rather than implementing every suggested pattern literally.
+191|N|NONE|Status pricing and exclusivity are unrelated to this utility.
+192|A|UI2|Keep main navigation, primary actions and results visible.
+193|N|NONE|Distance-dependent hidden imagery would undermine accessible instructions.
+194|A|UI2|Reserve visual distinction for selected navigation and the primary completion action.
+195|N|NONE|Intentional imperfection should not introduce inconsistent controls or ambiguous behavior.
+196|N|NONE|Body-shape norms have no appropriate role in this software design.
+197|A|UI2|Use stable page names and explain how settings connect to browser capture.
+198|P|ENG3|Reject unsupported or uncertain writes before risking more valuable user notes.
+199|A|UI4|Routing preview uses the actual resolver and identifies its matching rule.
+200|C|UI1|Show real incomplete setup without manufacturing endless tasks or engagement loops.

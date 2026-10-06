@@ -1,0 +1,402 @@
+Emotional DesignAdvice for Autonomous Agentic Software Development
+Concise extraction + agentic interpretation
+Method. This document extracts 128 explicit or strongly implied design recommendations from Donald A. Norman's Emotional Design and restates each very concisely. Each item then adds my opinion on how the principle should translate to autonomous or multi-agent AI software development. Source page references use the PDF page numbering of the uploaded file.
+Interpretation rule: The book is narrative rather than a numbered tip manual, so “advice” here means a recurring or prescriptive design lesson supported by the text. My agentic comments are clearly separated from the book-derived advice.
+Foundational design lessons (Prologue, PDF pp. 14-23)
+1. Balance utility, beauty, and emotion
+Book advice: Judge a product by usability, practicality, aesthetics, and emotional impact rather than by function alone.
+Agentic view: Agentic development should use separate acceptance criteria for task success, visual quality, and emotional/user experience; passing tests alone is not enough.
+2. Design for context and mood
+Book advice: The best design choice can change with occasion, context, and the user’s state.
+Agentic view: Agents should avoid a single universal UI solution and select patterns using persona, environment, task urgency, device, and usage context.
+3. Design at three levels
+Book advice: Consider visceral appearance, behavioral use, and reflective meaning together.
+Agentic view: Use three independent review lenses: first-impression quality, task effectiveness, and long-term trust/meaning; one strong layer should not hide failure in another.
+4. Treat emotion as part of cognition
+Book advice: Emotion influences perception, reasoning, behavior, and decision making.
+Agentic view: Agentic evaluators should model emotional consequences as functional requirements, especially frustration, anxiety, confidence, delight, and trust.
+5. Do not confuse usability with enjoyment
+Book advice: A usable product can still be unpleasant, while an attractive product can be inefficient.
+Agentic view: Agents should test usability and desirability separately; neither visual polish nor functional correctness should be accepted as a proxy for the other.
+6. Design for personal meaning
+Book advice: People value objects partly because of memories, stories, identity, and associations.
+Agentic view: Agents should preserve continuity, history, user-created state, and meaningful personalization instead of treating all user data as disposable configuration.
+7. Let positive emotion support problem solving
+Book advice: Positive affect can broaden thought and make people more tolerant of minor difficulties.
+Agentic view: Agents should prefer calm, reassuring feedback and graceful recovery over punitive error experiences, while still fixing the underlying usability defect.
+8. Give autonomous systems value-like priorities
+Book advice: Norman argues that autonomous machines need mechanisms analogous to affect to turn intelligence into action.
+Agentic view: For AI agents, implement explicit priorities, risk signals, confidence, resource state, and stopping criteria rather than relying on undirected reasoning alone.
+Chapter 1 - Attractive Things Work Better (PDF pp. 25-39)
+9. Use aesthetics as a usability aid
+Book advice: Attractive designs can be perceived as easier to use and can improve the user’s problem-solving state.
+Agentic view: Agents should treat visual design as part of performance, but verify with behavioral testing so attractiveness does not mask interaction problems.
+10. Create positive affect when exploration is valuable
+Book advice: Relaxed, positive states broaden attention and support creativity and alternative solutions.
+Agentic view: Exploratory agent-generated interfaces should reduce intimidation, make experimentation reversible, and use encouraging feedback when users need to learn or create.
+11. Use focused design for stressful tasks
+Book advice: Anxiety narrows attention toward immediate details.
+Agentic view: For high-stress or safety-critical software, agents should surface only essential information, keep state continuously visible, and eliminate ambiguous actions.
+12. Avoid excessive anxiety and alarm
+Book advice: Too much negative affect can create tunnel vision and cause obvious alternatives to be missed.
+Agentic view: Agents should escalate alerts by severity and suppress redundant alarms; a wall of warnings is a safety failure, not extra caution.
+13. Separate divergent and convergent work
+Book advice: Creative generation benefits from a relaxed state; execution and checking require concentrated attention.
+Agentic view: Multi-agent workflows should separate independent ideation agents from focused implementation and verification agents rather than forcing one cognitive mode throughout.
+14. Know which processing level you are designing for
+Book advice: Visceral, behavioral, and reflective processing respond to different design properties.
+Agentic view: Agents should declare the intended level for major decisions - appearance, interaction, or meaning - so evaluation criteria match the objective.
+15. Design safe behavior for stress
+Book advice: Under high anxiety, people fall back on simple, habitual actions.
+Agentic view: Agents should make emergency actions conform to likely instinctive behavior and rehearse critical flows with simulations instead of depending on instructions read under pressure.
+16. Make safety actions physically and conceptually obvious
+Book advice: Panic hardware works because the safe action matches what people naturally do under stress.
+Agentic view: For software, destructive recovery, emergency stop, rollback, and escape controls should be obvious, reachable, and require minimal inference.
+17. Rehearse rare critical scenarios
+Book advice: Training is effective when emergency responses become familiar and are periodically tested.
+Agentic view: Agentic systems should run recurring incident simulations, recovery drills, and chaos tests so failure handling is practiced rather than improvised.
+18. Respect predispositions without treating them as destiny
+Book advice: Some visceral reactions are biologically prepared, but experience and culture can modify them.
+Agentic view: Agents may use general human-factors heuristics as priors, but must validate against the actual audience rather than treating population tendencies as deterministic rules.
+19. Use sensory qualities deliberately
+Book advice: Color, sound, shape, texture, and other sensory properties influence immediate affect.
+Agentic view: Agents generating interfaces should include visual and auditory hierarchy in requirements and test accessibility, not leave sensory design as post-processing.
+20. Make feedback compatible with the desired emotional state
+Book advice: Normal operation can be pleasant; danger states should become unmistakably focused.
+Agentic view: Adaptive UIs can shift tone, density, and alerting when risk changes, but the transition should be rule-based and independently testable.
+21. Keep critical information available during anxiety
+Book advice: When users are tense, they need required information and feedback immediately at hand.
+Agentic view: Agents should avoid hiding essential state behind navigation, tooltips, or memory-dependent steps in high-consequence workflows.
+22. Prevent design from demanding creativity during emergencies
+Book advice: Extreme stress reduces flexible problem solving.
+Agentic view: Autonomous development should convert emergency responses into predetermined, tested procedures with safe defaults and constrained choices.
+Chapter 2 - The Multiple Faces of Emotion and Design (PDF pp. 40-67)
+23. Map design properties to the three levels
+Book advice: Appearance mainly serves visceral design; effective use serves behavioral design; self-image, memory, and meaning serve reflective design.
+Agentic view: Agents should maintain separate design checklists for these three layers and trace each major UI decision to the layer it is intended to support.
+24. Do not optimize only one level
+Book advice: Real experiences combine visceral, behavioral, and reflective responses.
+Agentic view: Agentic optimization should be multi-objective; a visually impressive interface that harms task completion or trust should fail the gate.
+25. Know the target audience
+Book advice: No single design can satisfy everyone because people differ in experience, personality, culture, and preferences.
+Agentic view: Agents should bind design decisions to explicit user groups and reject unspecified “the user” assumptions.
+26. Treat reflective design as long-term design
+Book advice: Reflective responses extend into memory, identity, pride, ownership, and future expectations.
+Agentic view: Agents should evaluate retention of trust, explainability, history, ownership, and post-use memory, not only immediate task metrics.
+27. Include service in the product experience
+Book advice: Customer interaction and service contribute to reflective meaning.
+Agentic view: Agentic development should treat support flows, escalation, recovery, and handoff to humans as part of the product, not external operations.
+28. Design for memories and associations
+Book advice: Long-lasting attachment often comes from the history of interaction and the memories an object evokes.
+Agentic view: Agents should preserve user history and continuity where beneficial, with privacy controls, and avoid redesigns that casually erase meaningful accumulated context.
+29. Do not dismiss sentimental value
+Book advice: An object can be emotionally valuable even if critics consider it aesthetically weak or ordinary.
+Agentic view: Agents should not rank only expert-design aesthetics; user attachment, familiarity, and personal meaning can legitimately outweigh stylistic purity.
+30. Use multiple media when they enrich memory
+Book advice: Sound and other contextual cues can strengthen recollection beyond a static visual record.
+Agentic view: For memory-oriented software, agents should consider multimodal context when it adds real value, but make capture consented, inspectable, and privacy-preserving.
+31. Recognize products as expressions of self
+Book advice: People use products and styles to communicate identity to themselves and others.
+Agentic view: Agents should consider identity signaling in customization, profiles, themes, and public outputs while avoiding manipulative status pressure.
+32. Account for cultural variation in self-image
+Book advice: Reflective meaning and status differ strongly across cultures and groups.
+Agentic view: Agentic systems should localize more than language: symbolism, tone, defaults, and social visibility should be evaluated for cultural fit.
+33. Give products a coherent personality
+Book advice: Appearance, behavior, language, positioning, and marketing should support the same intended personality.
+Agentic view: Agents should enforce a shared voice-and-behavior specification across UI copy, error messages, animations, notifications, and autonomous-agent responses.
+34. Prefer consistency over erratic charm
+Book advice: An inconsistent personality makes behavior hard to predict and creates irritation.
+Agentic view: Agentic software should maintain stable interaction contracts; creative variation must not make the system unpredictable about permissions, errors, or task behavior.
+35. Tend the personality of the brand and service
+Book advice: The personality of the company and brand needs maintenance just as the artifact does.
+Agentic view: Agents should review generated content and behavior against persistent brand principles rather than letting each model or session invent a new persona.
+36. Favor durable value over fashion for essential products
+Book advice: Fundamental tools should prioritize long-lasting effectiveness over short-lived trends.
+Agentic view: For infrastructure, productivity, and accessibility software, agents should prefer stable conventions and compatibility; trend-driven departures require measured user benefit.
+Chapter 3 - Three Levels of Design in Practice (PDF pp. 68-102)
+37. Treat first impressions as real design work
+Book advice: Visceral design is dominated by immediate look, feel, and sound.
+Agentic view: Agents should include first-use and screenshot-level review, but never let first-impression scoring override functional or accessibility failures.
+38. Use sensory details to reinforce quality
+Book advice: Small material, visual, or auditory cues can strongly influence perceived quality.
+Agentic view: Agentic UI systems should define reusable micro-interaction and feedback standards so details are intentional and consistent rather than randomly generated.
+39. Start behavioral design with function
+Book advice: A product first has to perform the job people need done.
+Agentic view: Agents should validate the user outcome before expanding features; feature count is not evidence of useful function.
+40. Evaluate four behavioral dimensions
+Book advice: Good behavioral design depends on function, understandability, usability, and physical or interaction feel.
+Agentic view: Agentic reviews should score all four dimensions independently so “works technically” is not accepted as “works for people.”
+41. Study real usage before adding features
+Book advice: Designers often add features without observing the activities customers actually perform.
+Agentic view: Agents should retrieve research, telemetry, support evidence, and contextual observations before proposing substantial feature work.
+42. Design around activities and goals
+Book advice: Real needs concern sequences of actions and outcomes, not isolated functions.
+Agentic view: Agents should model end-to-end jobs, states, and transitions, then test complete workflows instead of optimizing screens independently.
+43. Discover latent problems through observation
+Book advice: Users often adapt to poor designs without recognizing the problem as a design issue.
+Agentic view: Agents should search for workarounds, repeated errors, manual steps, and support tickets as signals of hidden design opportunities.
+44. Prevent predictable errors by construction
+Book advice: A better design can make an incorrect action impossible or unlikely.
+Agentic view: Agentic development should prefer constraints, safe types, disabled-invalid states, previews, and reversible operations over error messages after failure.
+45. Provide a clear conceptual model
+Book advice: People perform better when they can understand how a system works and predict outcomes.
+Agentic view: Agents should make state, causality, permissions, and consequences inspectable, especially in autonomous features that otherwise appear mysterious.
+46. Use informative feedback
+Book advice: Feedback is essential to understanding and trust.
+Agentic view: Every significant agent action should leave timely evidence of what happened, what changed, and what remains uncertain.
+47. Prototype early and cheaply
+Book advice: Rapid prototypes should be tested with prospective users before implementation hardens.
+Agentic view: Agentic teams should generate disposable prototypes or sandboxes first, gather evidence, and only then commit to high-cost architecture or polished implementation.
+48. Iterate behavioral design with users
+Book advice: Human-centered testing and redesign are especially effective for usability and task performance.
+Agentic view: Use an independent usability/test agent and representative user evidence; the implementing agent should not be the sole judge of its own interaction design.
+49. Do not bolt usability on at the end
+Book advice: Behavioral quality has to be built into the design process from the beginning.
+Agentic view: Agents should create UX acceptance criteria during planning and fail tasks that defer usability, accessibility, or recovery to “later polish.”
+50. Design for actual users, not the designer
+Book advice: A “next bench” approach fails when designers and users have different expertise or context.
+Agentic view: Agentic systems should explicitly compare builder assumptions against user personas, roles, domain expertise, and accessibility needs.
+51. Use reflective design for meaning and identity
+Book advice: Reflective design concerns message, culture, status, self-image, and personal satisfaction.
+Agentic view: Agents should evaluate what a feature communicates about the user and product, not just whether the interaction is efficient.
+52. Make unusual designs learnable
+Book advice: A novel design can succeed when its underlying model becomes obvious after explanation.
+Agentic view: Agents should permit novelty only when onboarding is brief and the learned interaction remains predictable thereafter.
+53. Combine the three levels deliberately
+Book advice: Strong products can satisfy visceral appeal, behavioral performance, and reflective meaning at once.
+Agentic view: Multi-agent design reviews should look for conflicts and synergies across all three levels instead of optimizing them independently.
+54. Distinguish excitement from manipulation
+Book advice: Fear and confusion can be intentionally created, but deceptive manipulation damages the relationship.
+Agentic view: Agentic systems should flag designs that manufacture disorientation, urgency, or dependency without user benefit and route them to ethical review.
+55. Preserve a coherent creative vision
+Book advice: Cohesive thematic design rarely emerges from uncontrolled compromise.
+Agentic view: Use a clear design owner or synthesis agent to maintain coherence while keeping independent evaluators for usability, accessibility, safety, and evidence.
+56. Use committees where they help, not everywhere
+Book advice: Consensus iteration is strong for behavioral usability but can flatten visceral and reflective character.
+Agentic view: Agentic workflows should use broad review for correctness and usability, but independent creative proposals plus a decisive judge for identity and aesthetic direction.
+57. Know whether you want broad appeal or distinctive vision
+Book advice: Mass optimization and artistic distinctiveness are different objectives with different risk.
+Agentic view: Before autonomous generation, encode the product strategy; otherwise agents may average away differentiation or chase novelty against business needs.
+58. Test and revise successful products
+Book advice: For products intended to serve many people, iterative testing remains a reliable route to fit.
+Agentic view: Agents should require empirical feedback loops after release and update hypotheses from real use rather than treating a one-shot generated design as final.
+Chapter 4 - Fun and Games (PDF pp. 103-138)
+59. Design for richness, not only efficiency
+Book advice: Technology should contribute enjoyment and richness as well as improved task performance.
+Agentic view: Agents should consider delight, confidence, curiosity, and emotional tone as product outcomes when they do not interfere with the user’s primary goal.
+60. Present ambient information pleasantly
+Book advice: Peripheral information can be useful when it informs without demanding attention.
+Agentic view: Agents should use low-salience status indicators for background state and reserve interruptions for conditions that genuinely require action.
+61. Learn from artists and entertainment
+Book advice: Art, music, drama, and games contain mature techniques for emotion and engagement.
+Agentic view: Agentic design research should include adjacent creative disciplines rather than learning only from software competitors.
+62. Pursue beauty, fun, and utility together
+Book advice: Pleasure and aesthetics need not be enemies of function.
+Agentic view: Agents should search for solutions that satisfy usefulness and emotional quality simultaneously instead of treating delight as decorative scope.
+63. Compress functionality without destroying clarity
+Book advice: Multifunctionality and compactness are valuable only when the design remains usable and aesthetically coherent.
+Agentic view: Agents should resist feature packing that raises cognitive load; component density should be justified by task frequency and evidence.
+64. Use positive emotion to encourage exploration
+Book advice: Joy and interest broaden thought and support learning and play.
+Agentic view: Exploratory software should reward safe experimentation, make undo easy, and avoid shaming feedback that narrows users into defensive behavior.
+65. Use playfulness consistently with the brand
+Book advice: Playful details can reinforce a product identity when they fit the context.
+Agentic view: Agents should gate humor, whimsy, and animation by brand and task seriousness; the same behavior is inappropriate in every domain.
+66. Recognize multiple kinds of pleasure
+Book advice: Pleasure can be physical, social, psychological, and ideological.
+Agentic view: Agentic evaluation should ask which kind of pleasure a feature is meant to support and avoid conflating engagement with genuine user benefit.
+67. Judge delight in context
+Book advice: What is delightful depends heavily on the situation and audience.
+Agentic view: Agents should avoid universal “fun” patterns and test emotional tone against task stakes, culture, age, accessibility, and professional context.
+68. Make playful form serve function where possible
+Book advice: Cuteness and novelty become deeper when they also help the task.
+Agentic view: Agents should prefer delight that communicates state, improves affordance, or supports comprehension over purely ornamental novelty.
+69. Design depth so pleasure survives familiarity
+Book advice: Initial novelty often fades; rich designs can reveal more over repeated use.
+Agentic view: Agents should distinguish first-use delight from long-term quality and include repeated-use evaluation before adding novelty-heavy interactions.
+70. Create ongoing discoverability without instability
+Book advice: Long-lived experiences offer layers that can be noticed over time.
+Agentic view: Agents can support optional depth, shortcuts, and advanced capabilities while keeping core behavior stable and predictable.
+71. Use a relationship arc for emotional products
+Book advice: Seductive design can entice, build a relationship, fulfill its promise, and end memorably.
+Agentic view: Agentic products should interpret this ethically: promise only capabilities that can be delivered, sustain reliability, and make completion or exit satisfying.
+72. Treat sound as a first-class design material
+Book advice: Sound strongly shapes emotion and can communicate state.
+Agentic view: Agents should define auditory feedback intentionally, provide volume and mute controls, and ensure critical information is never sound-only.
+73. Reduce unwanted noise
+Book advice: Unpleasant and unnecessary sound causes stress and reduces effectiveness.
+Agentic view: Autonomous systems should avoid excessive notification sounds and alarms, deduplicate events, and respect quiet contexts and user preferences.
+74. Design challenge for flow
+Book advice: Deep engagement tends to occur when difficulty sits near the edge of capability - not boringly easy or frustratingly hard.
+Agentic view: Agents can adapt guidance and complexity to user skill, but should not manipulate challenge merely to maximize time-on-task.
+Chapter 5 - People, Places, and Things (PDF pp. 139-160)
+75. Expect anthropomorphism
+Book advice: People naturally project motives and emotions onto responsive objects and software.
+Agentic view: Agentic interfaces should assume users will infer agency and intention, so status, limitations, and authorship must be communicated clearly.
+76. Use anthropomorphic cues carefully
+Book advice: Human-like behavior can create delight and attachment, but it can also intensify anger when expectations are violated.
+Agentic view: Agents should use social cues only when they improve understanding and never imply capabilities, empathy, or responsibility the system does not possess.
+77. Prevent frustration spirals
+Book advice: Repeated failure can turn negative judgment into anger and rage.
+Agentic view: Agentic systems should detect repeated unsuccessful actions, change strategy, offer recovery, and escalate rather than blindly retrying the same interaction.
+78. Build trust through repeated reliability
+Book advice: Trust grows when a product performs according to expectations over time.
+Agentic view: Autonomous agents should prioritize consistency, deterministic contracts where possible, and explicit uncertainty over occasional spectacular but unreliable success.
+79. Support accurate mental models of trust
+Book advice: Trust depends on the conceptual model and feedback users have about the system.
+Agentic view: Agents should expose what they can do, what they cannot do, why actions were taken, and what evidence supports important claims.
+80. Use recovery to strengthen trust
+Book advice: A system can become more trusted when it handles a failure transparently and competently.
+Agentic view: Agents should treat incident recovery, rollback, and explanation as trust-building product behavior, not merely backend operations.
+81. Protect users because ordinary trust is exploitable
+Book advice: People tend to trust reasonable-seeming requests, which makes deception effective.
+Agentic view: Agentic development should add anti-phishing, confirmation, provenance, and permission boundaries rather than assuming users will detect manipulation.
+82. Design communication for emotional connection
+Book advice: Much communication exists to maintain relationships, not merely exchange information.
+Agentic view: Agents building collaboration tools should support presence, tone, acknowledgement, and social context instead of optimizing only information throughput.
+83. Preserve emotional cues where useful
+Book advice: Voice, timing, rhythm, and other cues carry emotional information.
+Agentic view: Agents should retain meaningful communication context when summarizing or mediating messages, while clearly separating inference about emotion from fact.
+84. Treat interruption as a design cost
+Book advice: One person’s useful connection can be another person’s disruptive interruption.
+Agentic view: Notification systems should model urgency, recipient context, batching, quiet periods, and deferral rather than maximizing delivery immediacy.
+85. Respect limited attention
+Book advice: Conscious attention is narrow and easily redirected.
+Agentic view: Agentic UIs should reduce unnecessary context switching and avoid competing status surfaces, pop-ups, and unsolicited agent activity.
+86. Give users control over availability
+Book advice: People need ways to manage when and how they can be reached.
+Agentic view: Agents should support notification policies, delegation, scheduled contact, and “do not disturb” states that are honored across the system.
+87. Separate design problems from social problems
+Book advice: Some frustrations can be fixed by interface design; others arise from social norms or institutions.
+Agentic view: Agents should diagnose the level of the problem before proposing a technical feature and explicitly flag issues that require policy or organizational change.
+88. Use technology to restore control, not remove it
+Book advice: The goal is rich interaction without surrendering control of one’s time and attention.
+Agentic view: Autonomous features should be inspectable, interruptible, pausable, reversible, and bounded by user-defined permissions and schedules.
+Chapter 6 - Emotional Machines (PDF pp. 161-191)
+89. Give autonomous systems action-guiding priorities
+Book advice: Pure reasoning is insufficient for continuous autonomous action; value-like signals help resolve competing possibilities.
+Agentic view: Agent architectures should encode goal priority, risk, urgency, confidence, resource limits, and stop conditions explicitly rather than hiding them in prompts.
+90. Design machine affect for machine needs
+Book advice: If machines use emotion-like control systems, they should fit machine requirements rather than copy human emotion literally.
+Agentic view: Agents should use operational state variables such as risk, uncertainty, fatigue/resource pressure, and goal progress instead of theatrical human emotion as internal control.
+91. Make autonomous systems resource-aware
+Book advice: Independent machines need to protect energy, maintenance, and operating capacity.
+Agentic view: Software agents should track token/compute budgets, time, API quotas, memory, and tool health and adapt plans before exhausting critical resources.
+92. Detect failures and degrade gracefully
+Book advice: Autonomous systems should notice component failures and continue safely where possible.
+Agentic view: Agentic systems need health checks, fallback tools, checkpoints, recovery paths, and explicit degraded modes rather than silent cascading failure.
+93. Expose internal state through legible signals
+Book advice: Expression and body language can help people form a conceptual model of a robot’s state.
+Agentic view: AI systems should show concise status, intent, progress, uncertainty, and blockers instead of simulating opaque confidence.
+94. Communicate capabilities and limitations
+Book advice: Users should be able to tell what a machine can and cannot do.
+Agentic view: Agents should disclose scope and constraints at the point of action and never let polished language imply authority or capability beyond evidence.
+95. Use emotional expression to improve understanding, not deception
+Book advice: Expressive machines can make interaction easier but also invite overinterpretation.
+Agentic view: Any anthropomorphic or affective presentation should be subordinate to truthful system state and should not fabricate feelings, suffering, or certainty.
+96. Do not mistake expression for understanding
+Book advice: A machine can appear socially rich while lacking deep understanding.
+Agentic view: Independent evaluation should test actual comprehension and task competence; human-like tone must never be used as evidence of reasoning quality.
+97. Interpret emotion sensors cautiously
+Book advice: Physiological and behavioral signals are indirect and can have many causes.
+Agentic view: Agentic systems should treat inferred emotion as uncertain, avoid consequential decisions from a single signal, and provide user correction or opt-out.
+98. Respond to emotion in context
+Book advice: The same emotion can call for different responses depending on its cause and task.
+Agentic view: Agents should not blindly optimize away frustration or anxiety; first determine whether it signals poor design, productive challenge, danger, or unrelated circumstances.
+99. Allow productive frustration
+Book advice: Some frustration is a normal part of learning and difficult problem solving.
+Agentic view: Tutoring or coding agents should scaffold rather than immediately solve every difficulty, while detecting when frustration has become blocking or harmful.
+100. Stay within competence when users are distressed
+Book advice: A machine that detects distress may not be qualified to resolve its cause.
+Agentic view: Agentic products should provide bounded support and appropriate escalation rather than drifting into expert roles they cannot safely perform.
+101. Assume users can form strong emotional bonds with simple systems
+Book advice: Even shallow conversational systems can provoke intense emotional reactions.
+Agentic view: Agent designers should treat attachment and perceived relationship as foreseeable effects and avoid exploiting dependency or misrepresenting reciprocity.
+102. Be transparent about artificial social behavior
+Book advice: People are trusting and may attribute mind and intention to conversational behavior.
+Agentic view: Agents should preserve clear identity as software, disclose automation where relevant, and avoid deceptive impersonation or false claims of human experience.
+103. Use social-emotional interfaces as system images
+Book advice: Well-designed affective cues can explain motivation, progress, and trouble.
+Agentic view: In multi-agent tools, human-facing summaries should translate internal state into understandable signals without exposing unnecessary chain-of-thought or fabricating emotion.
+Chapter 7 - The Future of Robots (PDF pp. 192-205)
+104. Use scenarios to explore autonomous-system dilemmas
+Book advice: Detailed fictional or simulated scenarios can expose conflicts that abstract rules miss.
+Agentic view: Agentic development should run scenario-based safety reviews and adversarial simulations before deploying new autonomous capabilities.
+105. Prioritize human safety over obedience
+Book advice: Norman uses Asimov’s hierarchy to discuss safety taking precedence over following commands.
+Agentic view: Autonomous agents need explicit safety and policy constraints that cannot be casually overridden by task instructions or user pressure.
+106. Use multiple safeguards
+Book advice: Systems that can cause harm should have redundant mechanisms to prevent unsafe actions.
+Agentic view: High-impact agents should combine permission boundaries, validation, sandboxing, rate limits, monitoring, and independent release gates rather than rely on one prompt rule.
+107. Consider harm through inaction
+Book advice: Safety is not only about avoiding harmful acts; failure to act can also cause harm.
+Agentic view: Agents should define duties to alert, stop, back up, escalate, or preserve state when omission would predictably create serious loss.
+108. Infer intent cautiously
+Book advice: Literal instructions may not always match what a person actually intends.
+Agentic view: Agents may clarify or infer intent for low-risk ambiguity, but high-impact deviations from explicit commands require confirmation or a clearly defined safety policy.
+109. Define override policy explicitly
+Book advice: Human override is useful, but overriding safeguards can itself create risk.
+Agentic view: Agentic systems should distinguish ordinary user control from privileged safety override and log, authorize, and constrain the latter.
+110. Build self-awareness of operational state
+Book advice: More capable autonomous systems need knowledge of their own state, activity, intentions, and limitations.
+Agentic view: Agents should maintain explicit state models, task history, permissions, uncertainty, and current commitments that can be inspected by orchestrators and reviewers.
+111. Communicate intentions in cooperative systems
+Book advice: Cooperative robots need communication of intentions, current state, and progress.
+Agentic view: Multi-agent software should use structured task contracts and shared verified artifacts rather than opaque free-form cross-agent persuasion.
+112. Do not assume central control is always best
+Book advice: Complex systems can coordinate through distributed interactions rather than one controlling authority.
+Agentic view: Use decentralized agents when tasks are genuinely separable, but define ownership, conflict resolution, and a shared source of truth.
+113. Make goal conflicts explicit
+Book advice: Safety, obedience, self-preservation, and broader consequences can conflict.
+Agentic view: Agent architectures should encode priority ordering and escalation rules instead of leaving conflict resolution to improvised natural-language reasoning.
+114. Establish ethical procedures before deployment
+Book advice: Norman argues it is not too early to prepare for moral, legal, and ethical problems of capable machines.
+Agentic view: Teams should create governance, misuse cases, audit trails, escalation paths, and accountability before increasing autonomy, not after an incident.
+115. Maintain meaningful human oversight
+Book advice: Powerful autonomous machines should remain oriented toward human needs and subject to oversight.
+Agentic view: Oversight should be operational: humans need visibility, intervention points, shutdown/rollback authority, and enough evidence to judge what the agent did.
+116. Use AI as a partner where strengths differ
+Book advice: Norman anticipates partnerships in which humans synthesize and judge while machines search large information spaces precisely.
+Agentic view: Agentic workflows should allocate tasks by comparative strength and preserve human judgment for ambiguous, value-laden, or high-consequence decisions.
+117. Do not treat social problems as technical problems
+Book advice: Technology alone cannot solve inequity, politics, or malicious human intent.
+Agentic view: Agents should state when a requested outcome depends on policy, incentives, institutions, or human behavior rather than inventing a software-only solution.
+118. Plan responsibility for autonomous harm
+Book advice: Increasing autonomy raises questions of fault, maintenance, liability, and recourse.
+Agentic view: Every autonomous production system should have identifiable owners, provenance, logs, incident procedures, and clear responsibility for approval and operation.
+Epilogue - Personalization, ownership, and lasting emotional value (PDF pp. 206-218)
+119. Design for graceful aging
+Book advice: Objects can gain emotional value when wear and history become meaningful rather than merely looking damaged.
+Agentic view: Digital products should preserve meaningful history, annotations, provenance, and continuity when appropriate instead of constantly resetting the user’s relationship with the product.
+120. Prefer meaningful personalization to endless settings
+Book advice: More customization options can make a system harder to understand and use.
+Agentic view: Agents should prefer adaptive defaults, modular composition, and a few high-value controls over sprawling preference panels.
+121. Build customization from simple pieces
+Book advice: Norman argues that good customization often comes from combining simple components rather than adding complexity.
+Agentic view: Agentic software should expose composable primitives and reusable workflows so users can create their own arrangements without navigating hundreds of special cases.
+122. Let users appropriate the product
+Book advice: People make things personal by choosing, arranging, modifying, and using them in their own ways.
+Agentic view: Agents should leave room for user-created workflows, shortcuts, templates, layouts, and conventions instead of rigidly prescribing one “optimal” path.
+123. Do not confuse mass customization with emotional attachment
+Book advice: Choosing from predefined variants does not necessarily create personal meaning.
+Agentic view: Agents should not claim that personalization alone creates loyalty; meaningful attachment depends on sustained experience, ownership, and relevance.
+124. Support modification where safe
+Book advice: Changing a purchased product is a common way people make it their own.
+Agentic view: Software should offer extension points, scripting, plugins, APIs, or safe configuration where these increase agency without undermining security or reliability.
+125. Recognize everyday arrangement as design
+Book advice: People continually design by choosing where things go and how they are used.
+Agentic view: Agentic tools should support lightweight reconfiguration and learn from user-created arrangements instead of treating deviation from defaults as error.
+126. Create conditions for attachment, not manufactured attachment
+Book advice: Designers can make products pleasurable, but personal bonding ultimately comes from the user’s own history and meaning.
+Agentic view: Agents should avoid manipulative “relationship” optimization and instead earn attachment through usefulness, reliability, respectful continuity, and user control.
+127. Support identity and community expression
+Book advice: Personal spaces and communication tools can become extensions of the self and gateways to community.
+Agentic view: Agentic platforms should support expression and community while giving users strong control over visibility, data ownership, moderation, and portability.
+128. Treat emotional value as a legitimate design goal
+Book advice: Norman closes by arguing that emotional value can enrich everyday life alongside usefulness and beauty.
+Agentic view: Autonomous development should include emotional quality in product evaluation, but always subordinate persuasion and attachment techniques to user autonomy and well-being.
+Synthesis - implications for autonomous development
+A capable autonomous development system should evaluate software at three levels simultaneously: immediate sensory/interaction quality, behavioral task performance, and reflective trust, meaning, identity, and long-term relationship.
+Norman's later chapters are unusually relevant to modern AI agents: internal priority signals, state awareness, resource management, cooperative communication, explicit safety hierarchy, human oversight, misuse analysis, and responsibility all become engineering requirements.
+Independent evaluation remains essential. An agent that designed the interface should not be the sole judge of whether it is usable, emotionally appropriate, trustworthy, non-manipulative, or safe.
+Emotional quality should be optimized for the user's goals and well-being, not for dependency or engagement at any cost. Anthropomorphism and emotional attachment are predictable side effects and therefore require deliberate ethical constraints.

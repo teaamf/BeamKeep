@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "BeamKeep",
+  "version": "0.1.0",
+  "description": "Save selected text to a configured local destination.",
+  "minimum_chrome_version": "120",
+  "permissions": [
+    "contextMenus",
+    "nativeMessaging",
+    "activeTab",
+    "scripting",
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BeamKeep capture status"
+  },
+  "commands": {
+    "capture-selection": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y"
+      },
+      "description": "Save selected text with BeamKeep"
+    }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsPdv1B5QBhQbt6YwidU5SGOchtbr8buRHhMGszayZPOc7H7M5b9FQ9EZSTG8bM+Oad5N4b0mNmjGxeE0XwcSNlKgP7RSC4xvqBdPf89N4pkOyMy48NuhRUOLUo+6Fm2KuH2tU/2XxtrlhXWbYlIi+X67KqI7KvlTGz2oHG1o+0CulCC3TyHAyObjVyACkQUPSCV7+uEY64DpzkV+DnMauDZPVhzy96ZcimD/9i0a1+waL0zdWHzbKtX976aFK/iRXzoOg/TMcHJy3DuWD3UpWJGb17n2M2jD60u3ywrhRVp4DlFRs3TzIGu8VN2m4f7MKw12z6J9OY/aWwU1E0h+2wIDAQAB"
+}

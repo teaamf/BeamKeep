@@ -1,0 +1,10 @@
+.tools/
+.cache/
+artifacts/
+**/bin/
+**/obj/
+**/node_modules/
+extension/dist/
+*.user
+.vs/
+tmp/pdfs/

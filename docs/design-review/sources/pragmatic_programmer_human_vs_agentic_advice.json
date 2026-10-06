@@ -1,0 +1,602 @@
+[
+  {
+    "number": 1,
+    "title": "Care About Your Craft",
+    "advice": "Treat software quality as something worth caring about, not merely completing.",
+    "interpretation": "Essential, but it must be operationalized. An agent cannot 'care'; give it measurable quality gates, review criteria, and permission to stop when evidence is weak."
+  },
+  {
+    "number": 2,
+    "title": "Think! About Your Work",
+    "advice": "Continuously examine the decisions you are making instead of working on autopilot.",
+    "interpretation": "Even more important for autonomous agents. Require explicit plan-check-act loops, assumption tracking, and post-change verification so the agent does not blindly continue a bad trajectory."
+  },
+  {
+    "number": 3,
+    "title": "You Have Agency",
+    "advice": "Act proactively to improve your work, skills, environment, and career.",
+    "interpretation": "Translate agency into bounded autonomy: agents should proactively resolve blockers and improve local conditions, but only inside clearly delegated permissions and escalation rules."
+  },
+  {
+    "number": 4,
+    "title": "Provide Options, Don’t Make Lame Excuses",
+    "advice": "When something goes wrong, bring viable recovery options instead of excuses.",
+    "interpretation": "Very suitable for agents: error reports should include diagnosis, evidence, attempted fixes, alternatives, and the safest next action rather than simply declaring failure."
+  },
+  {
+    "number": 5,
+    "title": "Don’t Live with Broken Windows",
+    "advice": "Repair visible defects and decay before they normalize further deterioration.",
+    "interpretation": "Critical for long-running agents. Agents should detect and log broken invariants, failing tests, dead code, and temporary hacks, then fix or explicitly quarantine them instead of silently compounding them."
+  },
+  {
+    "number": 6,
+    "title": "Be a Catalyst for Change",
+    "advice": "Demonstrate a small working improvement to attract support for a larger change.",
+    "interpretation": "Useful for agents if constrained to reversible prototypes. An agent can build a small evidence-producing slice, but should not use a prototype as implicit authorization for a broader redesign."
+  },
+  {
+    "number": 7,
+    "title": "Remember the Big Picture",
+    "advice": "Watch the overall system and project direction, not only the immediate task.",
+    "interpretation": "A major agentic requirement. Autonomous coders need persistent project-level context, explicit goals, dependency awareness, and periodic checks that local optimizations still serve the global objective."
+  },
+  {
+    "number": 8,
+    "title": "Make Quality a Requirements Issue",
+    "advice": "Define the required quality level as part of the product decision, not as an unlimited engineering pursuit.",
+    "interpretation": "Agents need a target quality profile: safety criticality, acceptable debt, performance thresholds, test depth, and release criteria. Otherwise they may overbuild or underbuild unpredictably."
+  },
+  {
+    "number": 9,
+    "title": "Invest Regularly in Your Knowledge Portfolio",
+    "advice": "Continuously learn and diversify your technical knowledge.",
+    "interpretation": "For agents, the analogue is retrieval and capability refresh: consult authoritative documentation, inspect the current codebase, and update working assumptions rather than relying on stale model priors."
+  },
+  {
+    "number": 10,
+    "title": "Critically Analyze What You Read and Hear",
+    "advice": "Treat claims as hypotheses; verify sources, assumptions, and incentives.",
+    "interpretation": "Non-negotiable for agents. They should distinguish repository evidence, tool output, documentation, and inference; cross-check important claims and surface uncertainty instead of fabricating confidence."
+  },
+  {
+    "number": 11,
+    "title": "English is Just Another Programming Language",
+    "advice": "Write natural-language requirements and documentation with the same precision you expect from code.",
+    "interpretation": "Arguably more important with AI agents because natural language is executable intent. Prompts, acceptance criteria, constraints, and definitions should be testable, scoped, and free of hidden assumptions."
+  },
+  {
+    "number": 12,
+    "title": "It’s Both What You Say and the Way You Say It",
+    "advice": "Adapt communication to the audience, context, and purpose.",
+    "interpretation": "Agents should tailor summaries to the consumer: terse machine-readable logs for automation, concise decisions for engineers, and outcome-focused explanations for users—without changing the underlying facts."
+  },
+  {
+    "number": 13,
+    "title": "Build Documentation In, Don’t Bolt It On",
+    "advice": "Make documentation part of the development flow rather than a late cleanup task.",
+    "interpretation": "Ideal for agents: update docs, examples, changelogs, schemas, and architectural notes in the same change set, then validate that documentation still matches behavior."
+  },
+  {
+    "number": 14,
+    "title": "Good Design Is Easier to Change Than Bad Design",
+    "advice": "Judge design partly by how cheaply and safely it accommodates change.",
+    "interpretation": "Excellent agentic heuristic: prefer structures that localize edits, expose contracts, and allow rollback. Agents especially benefit from designs where future modifications require smaller context windows."
+  },
+  {
+    "number": 15,
+    "title": "DRY—Don’t Repeat Yourself",
+    "advice": "Avoid representing the same piece of knowledge in multiple independent places.",
+    "interpretation": "Agents should deduplicate invariants, schemas, and business rules, but avoid reflexive abstraction. They should first prove two pieces of code encode the same concept before merging them."
+  },
+  {
+    "number": 16,
+    "title": "Make It Easy to Reuse",
+    "advice": "Structure useful components so reuse is the path of least resistance.",
+    "interpretation": "Agents should expose stable, documented interfaces and composable modules when repeated use is demonstrated. They should not generate generic frameworks merely because reuse might occur later."
+  },
+  {
+    "number": 17,
+    "title": "Eliminate Effects Between Unrelated Things",
+    "advice": "Keep unrelated components from influencing each other unexpectedly.",
+    "interpretation": "Particularly important for autonomous modification. Agents work more safely when modules have narrow dependencies, deterministic effects, and tests that reveal boundary violations."
+  },
+  {
+    "number": 18,
+    "title": "There Are No Final Decisions",
+    "advice": "Keep important technical choices reversible where feasible.",
+    "interpretation": "Agents should favor replaceable components, adapters, migration paths, feature flags, and reversible commits. Irreversible actions—data deletion, migrations, production changes—need stronger approval gates."
+  },
+  {
+    "number": 19,
+    "title": "Forgo Following Fads",
+    "advice": "Do not adopt technology merely because it is fashionable.",
+    "interpretation": "Vital for agents because model priors can over-recommend popular tools. Tool selection should be justified against repository fit, maintenance cost, compatibility, and current authoritative evidence."
+  },
+  {
+    "number": 20,
+    "title": "Use Tracer Bullets to Find the Target",
+    "advice": "Build a thin, working end-to-end path early to validate direction.",
+    "interpretation": "Excellent for agents. First construct the smallest executable vertical slice, run it, inspect feedback, then expand. This sharply reduces autonomous drift and large speculative changes."
+  },
+  {
+    "number": 21,
+    "title": "Prototype to Learn",
+    "advice": "Use disposable prototypes to answer uncertain questions quickly.",
+    "interpretation": "Agents can prototype aggressively in sandboxes or branches, but must label artifacts as experiments and prevent exploratory code from silently becoming production code."
+  },
+  {
+    "number": 22,
+    "title": "Program Close to the Problem Domain",
+    "advice": "Express solutions in concepts and vocabulary that match the domain.",
+    "interpretation": "Agents benefit greatly from domain models, schemas, DSLs, and explicit glossaries. They should translate user intent into domain concepts before generating implementation details."
+  },
+  {
+    "number": 23,
+    "title": "Estimate to Avoid Surprises",
+    "advice": "Use estimation to expose uncertainty, scale, and risk—not to pretend precision.",
+    "interpretation": "Agents should estimate complexity and effort comparatively, identify uncertainty drivers, and revise estimates after evidence. They should not present confident timelines from sparse context."
+  },
+  {
+    "number": 24,
+    "title": "Iterate the Schedule with the Code",
+    "advice": "Update plans and estimates as implementation reveals new information.",
+    "interpretation": "Agentic plans should be continuously recalculated after tests, dependency discoveries, failures, and scope changes. A static initial plan is especially dangerous for autonomous execution."
+  },
+  {
+    "number": 25,
+    "title": "Keep Knowledge in Plain Text",
+    "advice": "Prefer durable, inspectable, tool-friendly formats for important knowledge.",
+    "interpretation": "Perfect for agents: text-based configs, schemas, logs, prompts, manifests, and docs are easy to parse, version, diff, and reason over. Binary-only state reduces transparency."
+  },
+  {
+    "number": 26,
+    "title": "Use the Power of Command Shells",
+    "advice": "Automate and compose routine operations through programmable command-line tools.",
+    "interpretation": "Foundational for coding agents. Deterministic CLI tools provide observable inputs/outputs, scripting, and reproducibility; agents should prefer them over fragile GUI interaction when equivalent functionality exists."
+  },
+  {
+    "number": 27,
+    "title": "Achieve Editor Fluency",
+    "advice": "Become fast and precise with your primary editing environment.",
+    "interpretation": "For agents, 'editor fluency' means reliable structured editing: AST-aware changes where possible, targeted patches, search/navigation, and minimal diffs rather than wholesale file rewrites."
+  },
+  {
+    "number": 28,
+    "title": "Always Use Version Control",
+    "advice": "Put all project artifacts needed to understand and reproduce work under version control.",
+    "interpretation": "Even more important for autonomous agents. Every change should be attributable, diffable, reversible, and preferably isolated in small commits or checkpoints before risky operations."
+  },
+  {
+    "number": 29,
+    "title": "Fix the Problem, Not the Blame",
+    "advice": "Focus debugging on causes and remedies rather than assigning fault.",
+    "interpretation": "Agents have no social need to blame; they should produce causal evidence, affected scope, and repair steps. Logs should describe what happened without inventing intent or fault."
+  },
+  {
+    "number": 30,
+    "title": "Don’t Panic",
+    "advice": "Approach failures methodically instead of making uncontrolled changes.",
+    "interpretation": "Agents should have an explicit incident mode: stop broad edits, preserve logs/state, reproduce the failure, form hypotheses, and test one variable at a time."
+  },
+  {
+    "number": 31,
+    "title": "Failing Test Before Fixing Code",
+    "advice": "Reproduce a bug with a failing test before implementing the fix.",
+    "interpretation": "A core autonomous rule: no bug fix should be considered validated until the agent has a reproducible failing case that becomes green after the change, where practical."
+  },
+  {
+    "number": 32,
+    "title": "Read the Damn Error Message",
+    "advice": "Start diagnosis by carefully reading the actual error and surrounding evidence.",
+    "interpretation": "Critical for agents. They should parse complete tool output, preserve stderr and stack traces, and avoid guessing from a truncated symptom when direct evidence is available."
+  },
+  {
+    "number": 33,
+    "title": "“select” Isn’t Broken",
+    "advice": "Assume mature foundational tools are more likely correct than your own code until evidence says otherwise.",
+    "interpretation": "Agents should rank hypotheses by base rates and evidence: inspect their own changes, inputs, environment, and API usage before claiming a widely used dependency is defective."
+  },
+  {
+    "number": 34,
+    "title": "Don’t Assume It—Prove It",
+    "advice": "Replace debugging assumptions with experiments and evidence.",
+    "interpretation": "Essential for autonomous agents. Each important conclusion should be tied to a test, command output, source inspection, or reproducible observation; unsupported guesses should remain labeled as hypotheses."
+  },
+  {
+    "number": 35,
+    "title": "Learn a Text Manipulation Language",
+    "advice": "Use programmable text-processing tools to transform and inspect data efficiently.",
+    "interpretation": "Agents should exploit structured parsers first and text processing second. Regex, scripting, jq-like tools, and small programs are valuable when their transformations are testable and reversible."
+  },
+  {
+    "number": 36,
+    "title": "You Can’t Write Perfect Software",
+    "advice": "Design with the expectation that errors and unexpected conditions will occur.",
+    "interpretation": "Agents should assume generated code may be wrong. Build defense in depth: validation, tests, monitoring, rollback, bounded permissions, and explicit uncertainty rather than treating generation as correctness."
+  },
+  {
+    "number": 37,
+    "title": "Design with Contracts",
+    "advice": "Make preconditions, postconditions, and invariants explicit at boundaries.",
+    "interpretation": "Especially valuable for agents. Contracts constrain generation, enable automated verification, and let agents reason locally about whether a change preserves system behavior."
+  },
+  {
+    "number": 38,
+    "title": "Crash Early",
+    "advice": "Fail quickly when continuing would propagate corruption or invalid state.",
+    "interpretation": "Agents should stop a workflow when core assumptions fail rather than improvise through corrupted state. Fail-fast should be paired with checkpointing, diagnostics, and safe recovery."
+  },
+  {
+    "number": 39,
+    "title": "Use Assertions to Prevent the Impossible",
+    "advice": "Encode supposedly impossible conditions so violations become visible immediately.",
+    "interpretation": "Strong agentic technique: assertions and invariant checks give autonomous systems immediate feedback when their internal model of the code is wrong."
+  },
+  {
+    "number": 40,
+    "title": "Finish What You Start",
+    "advice": "Own resource lifecycles and reliably release what you acquire.",
+    "interpretation": "Agents should prefer scoped resource management and deterministic cleanup. Every automated workflow should close sessions, remove temporary artifacts, and leave the environment in a known state."
+  },
+  {
+    "number": 41,
+    "title": "Act Locally",
+    "advice": "Keep resource ownership and cleanup close to the code that uses them.",
+    "interpretation": "Agents benefit from local effects and local ownership: fewer distant dependencies mean smaller reasoning scope and safer automated edits."
+  },
+  {
+    "number": 42,
+    "title": "Take Small Steps—Always",
+    "advice": "Make small changes, seek feedback, then adjust before proceeding.",
+    "interpretation": "A foundational rule for autonomy. Agents should use atomic tasks, small diffs, frequent tests, and checkpoints; the rate of trustworthy feedback should cap their execution speed."
+  },
+  {
+    "number": 43,
+    "title": "Avoid Fortune-Telling",
+    "advice": "Do not overdesign around speculative future requirements.",
+    "interpretation": "Agents are prone to speculative 'future-proofing.' They should solve current requirements, preserve extensibility through clean boundaries, and avoid building hypothetical features without evidence."
+  },
+  {
+    "number": 44,
+    "title": "Decoupled Code Is Easier to Change",
+    "advice": "Reduce unnecessary knowledge and dependency between components.",
+    "interpretation": "Very important for agents because local, decoupled modules fit within limited context and allow isolated validation. Agents should track dependency expansion as a risk signal."
+  },
+  {
+    "number": 45,
+    "title": "Tell, Don’t Ask",
+    "advice": "Ask objects or components to perform behavior instead of extracting their internals to decide for them.",
+    "interpretation": "Apply the principle, not the syntax: agents should keep decisions near the component that owns the relevant knowledge rather than scattering policy across callers."
+  },
+  {
+    "number": 46,
+    "title": "Don’t Chain Method Calls",
+    "advice": "Avoid long dependency chains that make callers know too much about internal structure.",
+    "interpretation": "Agents should treat deep call/property chains as a maintainability smell and look for a stable boundary or helper API, while respecting deliberate fluent interfaces."
+  },
+  {
+    "number": 47,
+    "title": "Avoid Global Data",
+    "advice": "Minimize mutable state that is accessible everywhere.",
+    "interpretation": "Critical for agents. Hidden global state undermines reproducibility and makes causal reasoning difficult; prefer explicit inputs, dependency injection, scoped state, and immutable values."
+  },
+  {
+    "number": 48,
+    "title": "If It’s Important Enough to Be Global, Wrap It in an API",
+    "advice": "If shared global access is unavoidable, expose it through a controlled interface.",
+    "interpretation": "Agents should centralize unavoidable shared state behind narrow APIs with validation, logging, and tests so automated changes cannot mutate it arbitrarily."
+  },
+  {
+    "number": 49,
+    "title": "Programming Is About Code, But Programs Are About Data",
+    "advice": "Model data flow and transformations as first-class design concerns.",
+    "interpretation": "Very suitable for agents: begin by identifying inputs, outputs, schemas, invariants, and transformations. A clear data model often constrains implementation enough to reduce hallucinated architecture."
+  },
+  {
+    "number": 50,
+    "title": "Don’t Hoard State; Pass It Around",
+    "advice": "Prefer explicit data flow over hidden pockets of mutable state.",
+    "interpretation": "Ideal for autonomous execution because state transitions become inspectable. Agents should favor immutable or explicitly passed context over implicit session memory and hidden side effects."
+  },
+  {
+    "number": 51,
+    "title": "Don’t Pay Inheritance Tax",
+    "advice": "Avoid inheritance when it creates unnecessary coupling and rigidity.",
+    "interpretation": "Agents should not default to subclassing because patterns in training data make it familiar. Prefer composition and explicit interfaces unless substitutability is genuinely modeled by inheritance."
+  },
+  {
+    "number": 52,
+    "title": "Prefer Interfaces to Express Polymorphism",
+    "advice": "Depend on capabilities/contracts rather than concrete inheritance hierarchies.",
+    "interpretation": "Excellent for agentic code generation: explicit interfaces create clear contracts, mockable seams, and smaller replacement surfaces for iterative autonomous changes."
+  },
+  {
+    "number": 53,
+    "title": "Delegate to Services: Has-A Trumps Is-A",
+    "advice": "Favor composition and delegation when one component can use another service.",
+    "interpretation": "Agents should compose small services with explicit ownership and boundaries. This makes generated changes easier to isolate, swap, test, and roll back."
+  },
+  {
+    "number": 54,
+    "title": "Use Mixins to Share Functionality",
+    "advice": "Share orthogonal behavior without forcing it into an inheritance taxonomy.",
+    "interpretation": "Agents should use mixins/traits only for genuinely orthogonal, well-bounded behavior and verify conflict/ordering semantics; composition is often easier to reason about autonomously."
+  },
+  {
+    "number": 55,
+    "title": "Parameterize Your App Using External Configuration",
+    "advice": "Move environment-dependent policy and values out of hard-coded implementation.",
+    "interpretation": "Essential for autonomous deployments. Agents should separate secrets, environment values, feature switches, and policy from code, validate configuration schemas, and never invent credentials."
+  },
+  {
+    "number": 56,
+    "title": "Analyze Workflow to Improve Concurrency",
+    "advice": "Find independent activities before adding parallel execution.",
+    "interpretation": "Agents should construct dependency graphs and parallelize only independent tasks. Blind multi-agent parallelism can create merge conflicts, duplicated work, and inconsistent assumptions."
+  },
+  {
+    "number": 57,
+    "title": "Shared State Is Incorrect State",
+    "advice": "Treat mutable state shared across concurrent execution as a major correctness risk.",
+    "interpretation": "Extremely relevant to multi-agent systems. Prefer isolated workspaces, message passing, immutable artifacts, and explicit merge protocols instead of multiple agents mutating the same files or memory."
+  },
+  {
+    "number": 58,
+    "title": "Random Failures Are Often Concurrency Issues",
+    "advice": "Intermittent, timing-sensitive failures should raise suspicion of races and shared-state bugs.",
+    "interpretation": "Agents should automatically record timing, ordering, seeds, thread/task identifiers, and retries when a failure is intermittent; simply rerunning until green can conceal a real race."
+  },
+  {
+    "number": 59,
+    "title": "Use Actors For Concurrency Without Shared State",
+    "advice": "Coordinate concurrent work through isolated actors and messages.",
+    "interpretation": "A natural architecture for multi-agent development: give agents isolated state and communicate through typed tasks/artifacts. However, message contracts and conflict resolution still require design."
+  },
+  {
+    "number": 60,
+    "title": "Use Blackboards to Coordinate Workflow",
+    "advice": "Let independent workers coordinate through a shared, structured workspace of facts and tasks.",
+    "interpretation": "Highly applicable to agent swarms if the blackboard is structured, versioned, and provenance-aware. Avoid an unstructured shared scratchpad that becomes hidden global state."
+  },
+  {
+    "number": 61,
+    "title": "Listen to Your Inner Lizard",
+    "advice": "Treat persistent unease or friction as a signal worth investigating.",
+    "interpretation": "Agents do not have intuition in the human sense; approximate it with anomaly signals: rising uncertainty, repeated failures, unexpected diffs, test instability, or conflicting evidence should trigger a pause and review."
+  },
+  {
+    "number": 62,
+    "title": "Don’t Program by Coincidence",
+    "advice": "Understand why the code works instead of relying on accidental behavior.",
+    "interpretation": "Critical for agents, which can easily produce plausible code that passes one case. Require causal understanding through tests, documentation, contracts, and controlled experiments—not 'it ran once.'"
+  },
+  {
+    "number": 63,
+    "title": "Estimate the Order of Your Algorithms",
+    "advice": "Reason about how runtime and memory grow with input size.",
+    "interpretation": "Agents should state expected complexity for performance-sensitive code and compare it with existing constraints; generation should not be accepted merely because tests use tiny inputs."
+  },
+  {
+    "number": 64,
+    "title": "Test Your Estimates",
+    "advice": "Measure real performance rather than trusting theoretical or intuitive estimates alone.",
+    "interpretation": "Agents should benchmark representative workloads, record baselines, and reject optimizations that do not measurably improve the relevant metric."
+  },
+  {
+    "number": 65,
+    "title": "Refactor Early, Refactor Often",
+    "advice": "Continuously improve structure before friction and debt become entrenched.",
+    "interpretation": "Agents can refactor frequently, but should do so in small, behavior-preserving commits with strong regression tests. Autonomous 'cleanup' without a goal can create needless churn."
+  },
+  {
+    "number": 66,
+    "title": "Testing Is Not About Finding Bugs",
+    "advice": "Use tests to shape design, confidence, and understanding—not only defect detection.",
+    "interpretation": "Especially important for agents: tests provide the external feedback channel that constrains generation and tells an autonomous workflow whether its model of the system is valid."
+  },
+  {
+    "number": 67,
+    "title": "A Test Is the First User of Your Code",
+    "advice": "Design APIs so they are easy to exercise from tests.",
+    "interpretation": "Agents should create or update tests early. If the code is difficult to instantiate, isolate, or observe, the agent should treat that as a design smell rather than fight the test harness."
+  },
+  {
+    "number": 68,
+    "title": "Build End-to-End, Not Top-Down or Bottom Up",
+    "advice": "Grow the system through thin vertical slices that actually run across layers.",
+    "interpretation": "Ideal autonomous strategy: complete one narrow user-visible path through UI/API/domain/storage as applicable, validate it, then widen coverage. This prevents large disconnected code generation."
+  },
+  {
+    "number": 69,
+    "title": "Design to Test",
+    "advice": "Make observability and controllability deliberate design properties.",
+    "interpretation": "Agents should prefer dependency injection, deterministic boundaries, controllable clocks/randomness, and inspectable outputs so automated validation can be reliable."
+  },
+  {
+    "number": 70,
+    "title": "Test Your Software, or Your Users Will",
+    "advice": "Do not make production users the first serious testers of your assumptions.",
+    "interpretation": "Agents must not equate successful compilation with readiness. Run appropriate unit, integration, regression, security, and acceptance checks before proposing release."
+  },
+  {
+    "number": 71,
+    "title": "Use Property-Based Tests to Validate Your Assumptions",
+    "advice": "Test general invariants across many generated inputs, not only hand-picked examples.",
+    "interpretation": "Excellent for agents because it converts broad behavioral expectations into scalable feedback. Agents can infer candidate invariants, but humans should review critical properties to avoid testing the wrong thing thoroughly."
+  },
+  {
+    "number": 72,
+    "title": "Keep It Simple and Minimize Attack Surfaces",
+    "advice": "Reduce unnecessary features, exposed interfaces, dependencies, and privileges.",
+    "interpretation": "Non-negotiable for autonomous agents. Use least privilege, minimal tools, narrow network/file access, small dependency sets, and deny-by-default capabilities, especially when agents can execute code."
+  },
+  {
+    "number": 73,
+    "title": "Apply Security Patches Quickly",
+    "advice": "Treat known security fixes as time-sensitive maintenance.",
+    "interpretation": "Agents can accelerate dependency monitoring and patch preparation, but should verify compatibility, tests, provenance, and rollout safety rather than auto-upgrading blindly."
+  },
+  {
+    "number": 74,
+    "title": "Name Well; Rename When Needed",
+    "advice": "Use names that reveal intent and evolve them as understanding improves.",
+    "interpretation": "Agents should treat naming as semantic compression: prefer domain language, avoid vague generated names, and rename consistently across code, tests, docs, and schemas when concepts change."
+  },
+  {
+    "number": 75,
+    "title": "No One Knows Exactly What They Want",
+    "advice": "Assume initial requirements are incomplete and will evolve through discovery.",
+    "interpretation": "Crucial for agents: do not silently fill ambiguity with model assumptions. Identify uncertainty, ask targeted questions when needed, and use reversible prototypes or defaults for low-risk gaps."
+  },
+  {
+    "number": 76,
+    "title": "Programmers Help People Understand What They Want",
+    "advice": "Use technical exploration to help stakeholders refine the problem itself.",
+    "interpretation": "Agentic systems can surface edge cases, contradictions, and alternatives rapidly, but should present them as options for human decision rather than redefining product intent autonomously."
+  },
+  {
+    "number": 77,
+    "title": "Requirements Are Learned in a Feedback Loop",
+    "advice": "Treat requirements as hypotheses refined through implementation and user feedback.",
+    "interpretation": "Agents should maintain traceability from requirement to implementation to observed feedback, and revise plans when evidence changes. Frozen prompts should not override newer validated information."
+  },
+  {
+    "number": 78,
+    "title": "Work with a User to Think Like a User",
+    "advice": "Develop direct empathy and understanding of actual user workflows.",
+    "interpretation": "Agents should ground implementation in user stories, examples, logs, support cases, and usability evidence when available. Simulated personas are useful only as hypotheses, not substitutes for real users."
+  },
+  {
+    "number": 79,
+    "title": "Policy Is Metadata",
+    "advice": "Represent changeable business rules as explicit data/configuration when appropriate.",
+    "interpretation": "Very useful for agents because explicit policy is inspectable and modifiable without invasive code changes. It needs schemas, validation, versioning, and secure control of who can alter it."
+  },
+  {
+    "number": 80,
+    "title": "Use a Project Glossary",
+    "advice": "Maintain a shared vocabulary for important domain terms.",
+    "interpretation": "Extremely helpful for agents. A canonical glossary reduces ambiguity in prompts, code generation, naming, retrieval, and cross-agent communication; agents should update it when terminology changes."
+  },
+  {
+    "number": 81,
+    "title": "Don’t Think Outside the Box—Find the Box",
+    "advice": "Identify the real constraints before trying to solve an apparently impossible problem.",
+    "interpretation": "Agents should explicitly enumerate hard constraints, soft constraints, and inferred constraints, then test which are real. This prevents creative but invalid solutions that violate unstated requirements."
+  },
+  {
+    "number": 82,
+    "title": "Don’t Go into the Code Alone",
+    "advice": "Use collaboration and continuous review instead of isolated implementation.",
+    "interpretation": "Autonomous agents should not be single-pass solo coders. Use independent review agents or verification passes, but preserve separation so reviewers do not merely echo the same reasoning and errors."
+  },
+  {
+    "number": 83,
+    "title": "Agile Is Not a Noun; Agile Is How You Do Things",
+    "advice": "Treat agility as a feedback-driven behavior, not a branded process or ceremony.",
+    "interpretation": "For agents, agility means short feedback loops, adaptive planning, and reversible execution—not mechanically following a workflow template after evidence says it is wrong."
+  },
+  {
+    "number": 84,
+    "title": "Maintain Small, Stable Teams",
+    "advice": "Keep teams small enough to coordinate and stable enough to accumulate shared context.",
+    "interpretation": "For multi-agent systems, use a small persistent set of specialized roles rather than spawning an uncontrolled swarm. Stable responsibilities and shared protocols reduce coordination cost."
+  },
+  {
+    "number": 85,
+    "title": "Schedule It to Make It Happen",
+    "advice": "Allocate explicit time for important recurring work instead of hoping it happens.",
+    "interpretation": "Agents should encode recurring maintenance as automation or scheduled tasks: dependency checks, test suites, documentation audits, cleanup, and retrospectives should not depend on memory."
+  },
+  {
+    "number": 86,
+    "title": "Organize Fully Functional Teams",
+    "advice": "Give a team the capabilities needed to deliver outcomes without constant external handoffs.",
+    "interpretation": "Agentic teams should similarly be capability-complete for the delegated task—coding, testing, inspection, documentation, and validation—while clearly escalating actions that require human authority or unavailable expertise."
+  },
+  {
+    "number": 87,
+    "title": "Do What Works, Not What’s Fashionable",
+    "advice": "Select practices empirically based on outcomes rather than methodology fashion.",
+    "interpretation": "Agents should evaluate workflows using measurable outcomes—defect rate, cycle time, review burden, reproducibility—then adapt. Do not imitate a popular 'agent framework' if simpler tools work better."
+  },
+  {
+    "number": 88,
+    "title": "Deliver When Users Need It",
+    "advice": "Optimize delivery cadence for user and business needs, enabled by reliable infrastructure.",
+    "interpretation": "Agents can shorten delivery cycles, but release authority should remain policy-bound. Autonomous systems should make software releasable on demand, not necessarily deploy every change immediately."
+  },
+  {
+    "number": 89,
+    "title": "Use Version Control to Drive Builds, Tests, and Releases",
+    "advice": "Connect repository changes to automated build, test, and deployment pipelines.",
+    "interpretation": "Perfect for agents. Commits become auditable triggers; CI supplies objective feedback; tags/branches/policies can define promotion. Agents should never bypass the pipeline for convenience."
+  },
+  {
+    "number": 90,
+    "title": "Test Early, Test Often, Test Automatically",
+    "advice": "Run automated tests continuously from the earliest useful stage.",
+    "interpretation": "This is the backbone of autonomous coding. Every meaningful agent change should trigger targeted tests quickly and broader suites before completion, with failures feeding directly back into the next step."
+  },
+  {
+    "number": 91,
+    "title": "Coding Ain’t Done ’Til All the Tests Run",
+    "advice": "Do not call a change complete until the relevant test suite passes.",
+    "interpretation": "Agents should use a formal done gate: required tests pass, no unexplained skips, static checks are clean, and any known limitations are explicitly reported."
+  },
+  {
+    "number": 92,
+    "title": "Use Saboteurs to Test Your Testing",
+    "advice": "Deliberately inject faults to see whether tests and resilience mechanisms detect them.",
+    "interpretation": "Excellent for mature autonomous pipelines: mutation testing, fault injection, chaos experiments, and controlled failure scenarios can expose false confidence. Keep sabotage isolated and reversible."
+  },
+  {
+    "number": 93,
+    "title": "Test State Coverage, Not Code Coverage",
+    "advice": "Prioritize meaningful system states and behaviors over percentage-of-lines metrics.",
+    "interpretation": "Agents should optimize for requirement/invariant/state coverage and risky transitions, using line coverage only as a secondary diagnostic. Metrics should not become targets detached from behavior."
+  },
+  {
+    "number": 94,
+    "title": "Find Bugs Once",
+    "advice": "When a defect appears, prevent the whole class of defect from recurring.",
+    "interpretation": "Agents should respond to bugs by adding regression tests, static rules, validators, linters, templates, or reusable safeguards so later autonomous runs cannot recreate the same failure pattern."
+  },
+  {
+    "number": 95,
+    "title": "Don’t Use Manual Procedures",
+    "advice": "Automate repeated operational and development procedures.",
+    "interpretation": "Core to agentic development. If an agent repeatedly follows a checklist, encode it as a script or pipeline with deterministic outputs; reserve judgment-heavy steps for explicit review."
+  },
+  {
+    "number": 96,
+    "title": "Delight Users, Don’t Just Deliver Code",
+    "advice": "Measure success by the user outcome, not by implementation completion.",
+    "interpretation": "Agents need outcome-oriented acceptance criteria and user feedback signals. They should not optimize for files changed, tickets closed, or tests passed when those metrics diverge from user value."
+  },
+  {
+    "number": 97,
+    "title": "Sign Your Work",
+    "advice": "Take visible ownership and pride in the quality of what you produce.",
+    "interpretation": "Agent-generated work needs provenance rather than pride: record which agent/model/workflow made changes, tools used, tests run, and unresolved risks so humans can audit and attribute decisions."
+  },
+  {
+    "number": 98,
+    "title": "First, Do No Harm",
+    "advice": "Consider foreseeable consequences and protect users from avoidable harm.",
+    "interpretation": "This must be a hard agentic constraint: safety checks, privacy minimization, least privilege, rollback, human approval for high-impact actions, and refusal when a task would materially endanger users."
+  },
+  {
+    "number": 99,
+    "title": "Don’t Enable Scumbags",
+    "advice": "Refuse to build or facilitate clearly abusive or unethical uses.",
+    "interpretation": "Autonomous agents need explicit misuse boundaries and escalation. They should not optimize harmful objectives merely because a technically valid request can be implemented."
+  },
+  {
+    "number": 100,
+    "title": "Share it. Celebrate it. Build it.",
+    "advice": "Actively create, share knowledge, celebrate progress, and shape the future you want.",
+    "interpretation": "For agents, the useful translation is constructive transparency: produce reusable artifacts, document lessons, share verified improvements, and leave the project easier for the next human or agent to understand."
+  }
+]
