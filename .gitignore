@@ -7,4 +7,5 @@ artifacts/
 extension/dist/
 *.user
 .vs/
-tmp/pdfs/
+tmp/
+extension/.npm-cache/

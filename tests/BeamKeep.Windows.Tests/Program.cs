@@ -502,6 +502,7 @@ using (var output = new LostResponseStream())
     try { await recoverySession.RunAsync(input, output); } catch (IOException) { lost = true; }
     Check(lost && recoverySession.Handle(new(1, Guid.NewGuid(), "status", OperationId: lostResponseCapture.OperationId)).Status == "confirmed", "native response transport loss retains verified local evidence");
 }
+ContractChecks.Run(Check, testRoot);
 Console.WriteLine($"{count} Windows integration checks passed. Artifacts retained in the test output directory.");
 
 

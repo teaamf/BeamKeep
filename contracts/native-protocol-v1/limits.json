@@ -1,0 +1,14 @@
+{
+  "protocolVersion": 1,
+  "statuses": ["ready", "confirmed", "needsDestination", "rejected", "partial", "unknown"],
+  "maxRequestBytes": 524288,
+  "maxResponseBytes": 262144,
+  "maxCaptureTextChars": 100000,
+  "maxSelectionUtf8Bytes": 262144,
+  "maxTitleChars": 2048,
+  "maxUrlChars": 8192,
+  "maxDestinations": 100,
+  "maxDestinationIdChars": 100,
+  "maxDestinationLabelChars": 200,
+  "maxErrorCodeChars": 100
+}

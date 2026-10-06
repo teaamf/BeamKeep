@@ -1,6 +1,6 @@
 # BeamKeep
 
-Installed Windows research capture and routing. Chrome/Edge are capture adapters; local Markdown is the first destination format, including Obsidian vaults. This is an unsigned developer build, not a released product. See the [production plan](docs/production-plan/PLAN.md) for architecture, feasibility blockers, and staged release criteria, the [latest scenario run log](docs/SCENARIO_RUN_LOG.md), and [engineering status](docs/STATUS.md) for tested behavior and open work.
+Installed Windows research capture and routing. Chrome/Edge are capture adapters; local Markdown is the first destination format, including Obsidian vaults. This is an unsigned developer build, not a released product. See the [production plan](docs/production-plan/PLAN.md) for architecture, feasibility blockers, and staged release criteria, the [latest scenario run log](docs/SCENARIO_RUN_LOG.md), and [engineering status](docs/STATUS.md) for tested behavior and open work. Contributors and agents should start with the [handoff](docs/HANDOFF.md) and the [requirements ledger](docs/REQUIREMENTS_LEDGER.md).
 
 The 3 October hardening adds authenticated local recovery for every write mode and **Check last save** in the extension. See [recovery instructions](docs/production/RECOVERY.md), [independent browser audit](docs/production/BROWSER_AUDIT.md), [boundary audit](docs/production/BOUNDARY_AUDIT.md), and [release gates](docs/production/RELEASE_GATES.md). The illustrated guide records the 2 October UI; recovery instructions describe the newer behavior.
 
