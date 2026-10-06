@@ -9,3 +9,4 @@ extension/dist/
 .vs/
 tmp/
 extension/.npm-cache/
+.claude/worktrees/

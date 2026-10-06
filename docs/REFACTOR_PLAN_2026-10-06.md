@@ -96,3 +96,26 @@ After Part A, the project was checked again against workflow §1–§13, A1–A8
 | B6 | **Open: needs the owner's decision.** No commit was made | |
 
 **Final verification (6 October 2026, Windows PowerShell 5.1):** `build.ps1` passed with 0 warnings and 0 errors. **43 core, 157 Windows and 42 extension checks pass (242)**, and the requirements ledger check passes. Compared with the baseline, the test changes only add checks (one call line in `Program.cs` plus new files). The full test log contains no capture canary strings. `smoke-release-promotion.ps1` stopped with `ScriptRequiresUnmatchedPSVersion` because PowerShell 7 is not installed, so it was **not run**.
+
+### Follow-up: commits, independent review and PowerShell 7 (6 October 2026)
+
+**Commits** on branch `workflow-handoff-2026-10-06`: `df61b75` (baseline as found), `e872fa5` (Part A), `bc78598` (Part B and these records).
+
+**Independent review of `e872fa5` against `df61b75`.** A fresh-context agent in its own git worktree received the diff, the invariants and the toolchain, but not this plan's narrative. Verdict: **NO_REGRESSION_FOUND**. All 8 invariants were preserved. The reviewer reran the suites on exports of both commits, with identical results: 43, 146 and 35 checks. Findings:
+
+| ID | Finding | Disposition |
+|---|---|---|
+| F1 | `NamedLock` inside `Begin`'s `try` releases the folder guard if mutex creation throws | An intended improvement, already noted above |
+| F2 | Under PS 5.1, `register-dev-host.ps1` now registers instead of failing on `utf8NoBOM`. Under PS 7 its output is byte-identical | Intended (A10 portability) |
+| F3 | `test.ps1` runs the promotion smoke last. The reviewer confirmed that an unmet `#Requires` stops the run with exit 1 | Intended |
+| F4 | Pre-existing: `docs/audits/append-probe` did not compile at the baseline either | Left as a historical audit artifact |
+| F5 | Pre-existing: an unlisted exception type raised after the adapter starts (for example `InvalidOperationException`) ends the host process, so the browser receives a lost connection rather than an `unknown` response | The extension still reports *unknown* with no retry, but this is a robustness gap at the protocol boundary. **Open as its own task** |
+
+Limits: separation was cooperative. The reviewer was the same model family and shared the filesystem, but had a fresh context and a separate worktree. Equivalence under forced exceptions was reasoned from the code; no fault-injection probe was run. **Assurance: ACCEPTED_FOR_STATED_SCOPE**, meaning behavior-preserving refactor with those limits. This is not external security sign-off.
+
+**PowerShell 7.5.11** is installed portably at `.tools\pwsh` (official `PowerShell-7.5.11-win-x64.zip`, SHA-256 matching the release digest, Authenticode `Valid`). Results under it:
+- `test.ps1` **passes completely**: 43, 157 and 42 checks, the ledger check, and **2/2 release-promotion assertions**.
+- `verify-release.ps1 -SelfTest`: 30/30 pass.
+- `verify-release.ps1 -Stage alpha -NoReport` against the 5 October artifacts: alpha passes.
+
+**Not done:** `package.ps1` for the refactored source was refused by the session's permission policy and has not been run. The 5 October candidate is archived with its hash rechecked (`fb6d5eed…5fb6`) under `artifacts/ui-review-2026-10-05/candidate/`, together with the 416-file package and its gate report.

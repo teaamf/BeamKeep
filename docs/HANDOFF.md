@@ -125,17 +125,18 @@ Status after this session: H2–H6 are closed (plan Part B). H1 is open and need
 
 This session's refactor (Part A) and gap integration (Part B) are recorded in [REFACTOR_PLAN_2026-10-06.md](REFACTOR_PLAN_2026-10-06.md#results). After the session, **242 checks pass** (43 core, 157 Windows, 42 extension), plus the [requirements ledger](REQUIREMENTS_LEDGER.md) check. H2–H6 are closed. H1 (no commits) needs the owner's decision.
 
+Follow-up the same day: the work is committed on branch `workflow-handoff-2026-10-06` (`df61b75` baseline, `e872fa5` refactor, `bc78598` records). An independent review found **no regression**, so the refactor is ACCEPTED_FOR_STATED_SCOPE. PowerShell 7.5.11 is in `.tools\pwsh`, and the full `test.ps1` passes under it, including the release-promotion smoke. Details: [plan follow-up](REFACTOR_PLAN_2026-10-06.md#follow-up-commits-independent-review-and-powershell-7-6-october-2026).
+
 Next ready work, in order:
 
-1. **Owner decision (H1):** make a baseline commit on a branch, then one commit per verified increment.
-2. **Required review:** a fresh-context reviewer checks Part A's high-consequence refactors (`SafeVault.Failure`, `NamedLock` inside `OperationJournal.Begin`, `NativeSession.Deliver`) against the baseline. Status: READY_FOR_REQUIRED_REVIEW.
-3. **Run the PS 7 path:** install PowerShell 7.5+, then run `test.ps1` (release-promotion smoke), `package.ps1`, `scripts/verify-package.ps1` and `scripts/verify-release.ps1 -Stage alpha` on the refactored source.
-4. **Product milestone (unchanged):** [Private Beta Candidate qualification](production/PRIVATE_BETA_CANDIDATE.md). Ledger rows marked Partial or Open name the evidence still missing.
+1. **Package the refactored source.** Run `.tools\pwsh\pwsh.exe -File package.ps1`, then `scripts\verify-package.ps1`, `scripts\smoke-native-host.ps1` and `scripts\verify-release.ps1 -Stage alpha`. This needs the owner's approval: the session's permission policy refused it. The previous candidate is archived under `artifacts/ui-review-2026-10-05/candidate/`.
+2. **Fix review finding F5.** An unexpected exception type after delivery starts crashes the host instead of returning `unknown`. Add a characterization test first.
+3. **Product milestone (unchanged):** [Private Beta Candidate qualification](production/PRIVATE_BETA_CANDIDATE.md). Ledger rows marked Partial or Open name the evidence still missing.
 
 ## 10. Resume procedure
 
 1. Read this file, then the latest dated entry in [STATUS.md](STATUS.md) and the plan's results section.
 2. Check reality: `git status`, and confirm `.tools\dotnet\dotnet.exe --version` reports 10.0.401 and `node --version` reports v24.16.0.
-3. Fastest smoke: `.\build.ps1`, then `.\test.ps1`. Under 5.1 every application suite and the ledger check run, and only the final PS 7 release smoke stops. Expect 43, 157 and 42 checks.
+3. Fastest smoke: `.\build.ps1`, then `.tools\pwsh\pwsh.exe -File test.ps1` (or `.\test.ps1` under any PowerShell 7). Under Windows PowerShell 5.1 every application suite and the ledger check run, and only the final PS 7 release smoke stops. Expect 43, 157 and 42 checks.
 4. Do not delete `%LOCALAPPDATA%\BeamKeep\operations-v1` or `append-operations`. They hold replay protection.
 5. Start new work only after the smoke run matches the recorded counts.
