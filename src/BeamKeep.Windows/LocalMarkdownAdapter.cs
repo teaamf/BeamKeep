@@ -1,5 +1,6 @@
 using System.Text;
 using BeamKeep.Core;
+using static BeamKeep.Core.ProtocolStatus;
 
 namespace BeamKeep.Windows;
 
@@ -12,14 +13,14 @@ public static class LocalMarkdownAdapter
 
     public static LocalWriteResult Deliver(DestinationProfile destination, DestinationLocation location, CapturePayload capture, string? dataDirectory = null)
     {
-        if (!Supports(destination.AdapterId)) return new("rejected", "UNSUPPORTED_ADAPTER");
-        if (!WriteModes.Supports(destination.Mode)) return new("rejected", "UNSUPPORTED_WRITE_MODE");
-        if (destination.Mode == WriteModes.ExistingNote && dataDirectory is null) return new("rejected", "SETUP_REQUIRED");
+        if (!Supports(destination.AdapterId)) return new(Rejected, "UNSUPPORTED_ADAPTER");
+        if (!WriteModes.Supports(destination.Mode)) return new(Rejected, "UNSUPPORTED_WRITE_MODE");
+        if (destination.Mode == WriteModes.ExistingNote && dataDirectory is null) return new(Rejected, "SETUP_REQUIRED");
         SourceIdentity? source = null;
         if (destination.Mode == WriteModes.GroupBySource)
         {
             var url = capture.FrameUrl ?? capture.PageUrl;
-            if (!UrlNormalizer.TryNormalize(url, out _)) return new("rejected", "UNSUPPORTED_APPEND_SOURCE");
+            if (!UrlNormalizer.TryNormalize(url, out _)) return new(Rejected, "UNSUPPORTED_APPEND_SOURCE");
             source = SourceIdentity.FromUrl(url);
         }
         var bytes = new UTF8Encoding(false, true).GetBytes(QuoteRenderer.Render(capture));

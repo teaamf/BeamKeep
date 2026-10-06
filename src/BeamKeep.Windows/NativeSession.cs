@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 using BeamKeep.Core;
+using static BeamKeep.Core.ProtocolStatus;
 
 namespace BeamKeep.Windows;
 
@@ -25,7 +26,7 @@ public sealed class NativeSession(ConfigurationStore configurationStore)
             uint length = BinaryPrimitives.ReadUInt32LittleEndian(prefix);
             if (length is 0 or > MaximumRequestBytes)
             {
-                await WriteAsync(output, new(1, Guid.Empty, "rejected", "INVALID_MESSAGE_SIZE"), cancellationToken);
+                await WriteAsync(output, new(1, Guid.Empty, Rejected, "INVALID_MESSAGE_SIZE"), cancellationToken);
                 return;
             }
             byte[] message = new byte[length];
@@ -45,66 +46,87 @@ public sealed class NativeSession(ConfigurationStore configurationStore)
                 response = Handle(request);
             }
             catch (Exception ex) when (ex is JsonException or DecoderFallbackException or ArgumentException)
-            { response = new(1, requestId, "rejected", "INVALID_MESSAGE"); }
+            { response = new(1, requestId, Rejected, "INVALID_MESSAGE"); }
             finally { Array.Clear(message); }
             await WriteAsync(output, response, cancellationToken);
         }
     }
 
+    // Check order is protocol behavior: version, request ID, operation shape, then
+    // configuration, capture validity, route and finally journaled delivery.
     public NativeResponse Handle(NativeRequest request)
     {
-        NativeResponse Reject(string error) => new(1, request.RequestId, "rejected", error, OperationId: request.OperationId ?? request.Capture?.OperationId);
-        if (request.ProtocolVersion != 1) return Reject("UNSUPPORTED_PROTOCOL");
-        if (request.RequestId == Guid.Empty) return Reject("INVALID_REQUEST_ID");
+        if (request.ProtocolVersion != 1) return Reject(request, "UNSUPPORTED_PROTOCOL");
+        if (request.RequestId == Guid.Empty) return Reject(request, "INVALID_REQUEST_ID");
         if (request.Operation == "handshake")
-            return request.Capture is null && request.DestinationId is null && request.OperationId is null ? new(1, request.RequestId, "ready") : Reject("INVALID_MESSAGE");
-        if (request.Operation == "status")
-        {
-            if (request.OperationId is not { } id || id == Guid.Empty || request.Capture is not null || request.DestinationId is not null)
-                return Reject("INVALID_MESSAGE");
-            var outcome = new OperationJournal(configurationStore.DataDirectory).Status(id);
-            return new(1, request.RequestId, outcome.Status, outcome.ErrorCode, OperationId: id, EvidenceScope: "localFilesystem");
-        }
-        if (request.OperationId is not null) return Reject("INVALID_MESSAGE");
-        if (request.Operation is not ("capture" or "destinations")) return Reject("UNKNOWN_OPERATION");
-        if (request.Operation == "destinations" && (request.Capture is not null || request.DestinationId is not null)) return Reject("INVALID_MESSAGE");
-        WindowsConfiguration configuration;
-        try { configuration = configurationStore.Load(); }
-        catch (BeamKeepException ex) { return Reject(ex.Code); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
-        { return Reject("INVALID_CONFIGURATION"); }
+            return request.Capture is null && request.DestinationId is null && request.OperationId is null ? new(1, request.RequestId, Ready) : Reject(request, "INVALID_MESSAGE");
+        if (request.Operation == "status") return HandleStatus(request);
+        if (request.OperationId is not null) return Reject(request, "INVALID_MESSAGE");
+        if (request.Operation is not ("capture" or "destinations")) return Reject(request, "UNKNOWN_OPERATION");
+        if (request.Operation == "destinations" && (request.Capture is not null || request.DestinationId is not null)) return Reject(request, "INVALID_MESSAGE");
+        var (configuration, loadError) = LoadConfiguration();
+        if (configuration is null) return Reject(request, loadError!);
         var summaries = configuration.Routing.Destinations.Select(d => new DestinationSummary(d.Id, d.Label)).ToArray();
-        if (request.Operation == "destinations") return new(1, request.RequestId, "ready", Destinations: summaries);
-        if (CapturePolicy.Validate(request.Capture) is { } error) return Reject(error.ToUpperInvariant());
+        if (request.Operation == "destinations") return new(1, request.RequestId, Ready, Destinations: summaries);
+        return HandleCapture(request, configuration, summaries);
+    }
+
+    private static NativeResponse Reject(NativeRequest request, string error) =>
+        new(1, request.RequestId, Rejected, error, OperationId: request.OperationId ?? request.Capture?.OperationId);
+
+    // Read-only receipt lookup. It never receives or resends a passage.
+    private NativeResponse HandleStatus(NativeRequest request)
+    {
+        if (request.OperationId is not { } id || id == Guid.Empty || request.Capture is not null || request.DestinationId is not null)
+            return Reject(request, "INVALID_MESSAGE");
+        var outcome = new OperationJournal(configurationStore.DataDirectory).Status(id);
+        return new(1, request.RequestId, outcome.Status, outcome.ErrorCode, OperationId: id, EvidenceScope: "localFilesystem");
+    }
+
+    private (WindowsConfiguration? Configuration, string? Error) LoadConfiguration()
+    {
+        try { return (configurationStore.Load(), null); }
+        catch (BeamKeepException ex) { return (null, ex.Code); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        { return (null, "INVALID_CONFIGURATION"); }
+    }
+
+    private NativeResponse HandleCapture(NativeRequest request, WindowsConfiguration configuration, DestinationSummary[] summaries)
+    {
+        if (CapturePolicy.Validate(request.Capture) is { } error) return Reject(request, error.ToUpperInvariant());
         var capture = request.Capture!;
-        if (StrictUtf8.GetByteCount(capture.Text) > 262_144) return Reject("SELECTION_TOO_LARGE");
+        if (StrictUtf8.GetByteCount(capture.Text) > Limits.MaxSelectionUtf8Bytes) return Reject(request, "SELECTION_TOO_LARGE");
         var route = RoutingEngine.Resolve(capture, configuration.Routing, request.DestinationId);
         if (route.Status == RoutingStatus.NeedsDestination)
-            return new(1, request.RequestId, "needsDestination", Destinations: summaries, OperationId: capture.OperationId);
+            return new(1, request.RequestId, NeedsDestination, Destinations: summaries, OperationId: capture.OperationId);
         if (route.Status != RoutingStatus.Resolved || route.Destination is null)
-            return Reject(route.ErrorCode?.ToUpperInvariant() ?? "NO_ROUTE");
+            return Reject(request, route.ErrorCode?.ToUpperInvariant() ?? "NO_ROUTE");
         var destination = route.Destination;
         var location = configuration.Locations.Single(x => x.DestinationId == destination.Id);
-        LocalWriteResult result;
+        var (result, replay) = Deliver(capture, destination, location, configuration.Routing.Revision);
+        // A historical receipt must not name a destination's newly edited label.
+        return new(1, request.RequestId, result.Status, result.ErrorCode, replay ? null : destination.Label, capture.OperationId);
+    }
+
+    // The journal intent is durable before the adapter runs. After that point every
+    // failure is unknown, never a known rejection, so the browser does not resend.
+    private (LocalWriteResult Result, bool Replay) Deliver(CapturePayload capture, DestinationProfile destination, DestinationLocation location, int revision)
+    {
         bool enteredAdapter = false, replay = false;
         try
         {
-            using var delivery = new OperationJournal(configurationStore.DataDirectory).Begin(capture, destination, configuration.Routing.Revision);
-            if (delivery.Previous is { } previous) { result = previous; replay = true; }
-            else
-            {
-                enteredAdapter = true;
-                try { result = LocalMarkdownAdapter.Deliver(destination, location, capture, configurationStore.DataDirectory); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or BeamKeepException)
-                { result = new("unknown", "DELIVERY_INTERRUPTED"); }
-                result = delivery.Complete(result);
-            }
+            using var delivery = new OperationJournal(configurationStore.DataDirectory).Begin(capture, destination, revision);
+            if (delivery.Previous is { } previous) { replay = true; return (previous, replay); }
+            enteredAdapter = true;
+            LocalWriteResult result;
+            try { result = LocalMarkdownAdapter.Deliver(destination, location, capture, configurationStore.DataDirectory); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or BeamKeepException)
+            { result = new(Unknown, "DELIVERY_INTERRUPTED"); }
+            return (delivery.Complete(result), false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        { result = new(enteredAdapter ? "unknown" : "rejected", "JOURNAL_UNAVAILABLE"); }
-        catch (BeamKeepException ex) { result = new(enteredAdapter ? "unknown" : "rejected", ex.Code); }
-        // A historical receipt must not name a destination's newly edited label.
-        return new(1, request.RequestId, result.Status, result.ErrorCode, replay ? null : destination.Label, capture.OperationId);
+        { return (new(enteredAdapter ? Unknown : Rejected, "JOURNAL_UNAVAILABLE"), replay); }
+        catch (BeamKeepException ex) { return (new(enteredAdapter ? Unknown : Rejected, ex.Code), replay); }
     }
 
     private static async Task WriteAsync(Stream stream, NativeResponse response, CancellationToken cancellationToken)

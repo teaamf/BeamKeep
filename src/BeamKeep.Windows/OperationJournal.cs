@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BeamKeep.Core;
+using static BeamKeep.Core.ProtocolStatus;
 
 namespace BeamKeep.Windows;
 
@@ -32,14 +33,14 @@ public sealed class OperationJournal(string dataDirectory)
             if (stream is null) throw new InvalidOperationException("No journal intent.");
             try
             {
-                if (!ValidResult(result)) return new("unknown", "JOURNAL_UNAVAILABLE");
+                if (!ValidResult(result)) return new(Unknown, "JOURNAL_UNAVAILABLE");
                 var terminal = new Terminal(result.Status, result.ErrorCode, DateTimeOffset.UtcNow);
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(new SignedTerminal(terminal, TerminalMac(key, intentMac, terminal)), Options);
                 stream.Write(bytes); stream.WriteByte((byte)'\n'); stream.Flush(true);
                 return result;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { return new("unknown", "JOURNAL_UNAVAILABLE"); }
+            { return new(Unknown, "JOURNAL_UNAVAILABLE"); }
         }
         public void Dispose()
         {
@@ -56,14 +57,10 @@ public sealed class OperationJournal(string dataDirectory)
         IDisposable? guard = SafeVault.GuardDirectory(directory);
         FileStream? stream = null;
         byte[] key = [], input = [], digest = [];
-        var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(directory).ToUpperInvariant())));
-        using var mutex = new Mutex(false, @"Local\BeamKeep.Journal." + name);
-        bool acquired = false;
+        NamedLock? held = null;
         try
         {
-            try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(5)); }
-            catch (AbandonedMutexException) { acquired = true; }
-            if (!acquired) throw new BeamKeepException("JOURNAL_BUSY");
+            held = NamedLock.Acquire("Journal", directory, "JOURNAL_BUSY");
             key = ReadKey(directory);
             input = JsonSerializer.SerializeToUtf8Bytes(capture, Options);
             digest = HMACSHA256.HashData(key, input);
@@ -72,17 +69,17 @@ public sealed class OperationJournal(string dataDirectory)
             if (File.Exists(file))
             {
                 var prior = Read(file, capture.OperationId, key);
-                if (prior.Intent is null) return new(null, null, new("unknown", "JOURNAL_UNAVAILABLE"));
+                if (prior.Intent is null) return new(null, null, new(Unknown, "JOURNAL_UNAVAILABLE"));
                 bool same = CryptographicOperations.FixedTimeEquals(Convert.FromHexString(prior.Intent.Fingerprint), digest) &&
                     prior.Intent.DestinationId == destination.Id;
-                return new(null, null, same ? prior.Result : new("rejected", "OPERATION_ID_REUSED"));
+                return new(null, null, same ? prior.Result : new(Rejected, "OPERATION_ID_REUSED"));
             }
             string legacy = Path.Combine(dataDirectory, "append-operations");
             if (Directory.Exists(legacy))
             {
                 using var legacyGuard = SafeVault.GuardDirectory(legacy);
                 if (File.Exists(Path.Combine(legacy, $"{capture.OperationId:N}.reserved")))
-                    return new(null, null, new("unknown", "OPERATION_ALREADY_EXISTS"));
+                    return new(null, null, new(Unknown, "OPERATION_ALREADY_EXISTS"));
             }
             // Quota check and reservation are serialized across native processes.
             if (Directory.EnumerateFiles(directory, "*.jsonl").Take(MaximumOperations).Count() >= MaximumOperations)
@@ -100,7 +97,7 @@ public sealed class OperationJournal(string dataDirectory)
         {
             stream?.Dispose(); guard?.Dispose();
             CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(input); CryptographicOperations.ZeroMemory(digest);
-            if (acquired) mutex.ReleaseMutex();
+            held?.Dispose();
         }
     }
 
@@ -111,17 +108,17 @@ public sealed class OperationJournal(string dataDirectory)
         {
             using var dataGuard = SafeVault.GuardDirectory(dataDirectory);
             string directory = Path.Combine(dataDirectory, "operations-v1");
-            if (!Directory.Exists(directory)) return new("unknown", "OPERATION_NOT_FOUND");
+            if (!Directory.Exists(directory)) return new(Unknown, "OPERATION_NOT_FOUND");
             using var guard = SafeVault.GuardDirectory(directory);
             string file = Path.Combine(directory, $"{operationId:N}.jsonl");
-            if (!File.Exists(file)) return new("unknown", "OPERATION_NOT_FOUND");
+            if (!File.Exists(file)) return new(Unknown, "OPERATION_NOT_FOUND");
             // Status is read-only, including when the key is missing.
-            if (!File.Exists(Path.Combine(directory, "key.dpapi"))) return new("unknown", "JOURNAL_UNAVAILABLE");
+            if (!File.Exists(Path.Combine(directory, "key.dpapi"))) return new(Unknown, "JOURNAL_UNAVAILABLE");
             key = ReadKey(directory, create: false);
             return Read(file, operationId, key).Result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BeamKeepException or ArgumentException or CryptographicException)
-        { return new("unknown", "JOURNAL_UNAVAILABLE"); }
+        { return new(Unknown, "JOURNAL_UNAVAILABLE"); }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
@@ -130,30 +127,30 @@ public sealed class OperationJournal(string dataDirectory)
         try
         {
             using var stream = SafeVault.OpenDataFile(file, create: false, write: false);
-            if (stream.Length is <= 0 or > MaximumRecordBytes) return (null, new("unknown", "JOURNAL_UNAVAILABLE"));
+            if (stream.Length is <= 0 or > MaximumRecordBytes) return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
             byte[] bytes = new byte[(int)stream.Length]; stream.ReadExactly(bytes);
             string text = new UTF8Encoding(false, true).GetString(bytes);
             var lines = text.Split('\n');
-            if (lines.Length < 2 || lines.Length > 3 || lines[^1] != "") return (null, new("unknown", "JOURNAL_UNAVAILABLE"));
+            if (lines.Length < 2 || lines.Length > 3 || lines[^1] != "") return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
             var signed = Parse<SignedIntent>(lines[0]);
             var intent = signed.Data;
             if (!TagMatches(signed.Mac, Mac(key, JsonSerializer.SerializeToUtf8Bytes(intent, Options))))
-                return (null, new("unknown", "JOURNAL_UNAVAILABLE"));
+                return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
             if (intent.JournalVersion != 1 || intent.OperationId != operationId || intent.Fingerprint.Length != 64 ||
-                !intent.Fingerprint.All(Uri.IsHexDigit) || string.IsNullOrWhiteSpace(intent.DestinationId) || intent.DestinationId.Length > 100 ||
+                !intent.Fingerprint.All(Uri.IsHexDigit) || string.IsNullOrWhiteSpace(intent.DestinationId) || intent.DestinationId.Length > Limits.MaxDestinationIdChars ||
                 intent.ConfigRevision < 1 || !WriteModes.Supports(intent.Mode) || intent.StartedAtUtc == default)
-                return (null, new("unknown", "JOURNAL_UNAVAILABLE"));
-            if (lines.Length == 2) return (intent, new("unknown", "OPERATION_INTERRUPTED"));
+                return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+            if (lines.Length == 2) return (intent, new(Unknown, "OPERATION_INTERRUPTED"));
             var signedTerminal = Parse<SignedTerminal>(lines[1]);
             var terminal = signedTerminal.Data;
             if (!TagMatches(signedTerminal.Mac, TerminalMac(key, signed.Mac, terminal)))
-                return (null, new("unknown", "JOURNAL_UNAVAILABLE"));
+                return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
             var result = new LocalWriteResult(terminal.Status, terminal.ErrorCode);
             return ValidResult(result) && terminal.VerifiedAtUtc >= intent.StartedAtUtc
-                ? (intent, result) : (null, new("unknown", "JOURNAL_UNAVAILABLE"));
+                ? (intent, result) : (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or BeamKeepException or ArgumentException or NullReferenceException)
-        { return (null, new("unknown", "JOURNAL_UNAVAILABLE")); }
+        { return (null, new(Unknown, "JOURNAL_UNAVAILABLE")); }
     }
     private static T Parse<T>(string json)
     {
@@ -161,9 +158,9 @@ public sealed class OperationJournal(string dataDirectory)
         StrictJson.CheckDuplicates(document.RootElement);
         return document.RootElement.Deserialize<T>(Options) ?? throw new JsonException("Invalid journal.");
     }
-    private static bool ValidResult(LocalWriteResult result) => result.Status is "confirmed" or "rejected" or "partial" or "unknown" &&
-        (result.Status != "confirmed" || result.ErrorCode is null) &&
-        (result.ErrorCode is null || result.ErrorCode.Length is > 0 and <= 100 && result.ErrorCode.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9' or '_'));
+    private static bool ValidResult(LocalWriteResult result) => result.Status is Confirmed or Rejected or Partial or Unknown &&
+        (result.Status != Confirmed || result.ErrorCode is null) &&
+        (result.ErrorCode is null || result.ErrorCode.Length is > 0 and <= Limits.MaxErrorCodeChars && result.ErrorCode.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9' or '_'));
 
     private static string Mac(byte[] key, byte[] data) => Convert.ToHexString(HMACSHA256.HashData(key, data));
     private static string TerminalMac(byte[] key, string intentMac, Terminal terminal) =>

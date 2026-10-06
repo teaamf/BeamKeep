@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using BeamKeep.Core;
 
 namespace BeamKeep.Windows;
 
@@ -17,7 +18,7 @@ public static class ManagedNoteFormat
     public static byte[] Start(string key) => Header(key);
     public static byte[] Block(Guid operationId, byte[] rendered)
     {
-        if (operationId == Guid.Empty || rendered.Length is 0 or > 2_097_152) throw new ArgumentException("invalid_capture");
+        if (operationId == Guid.Empty || rendered.Length is 0 or > Limits.MaxRenderedCaptureBytes) throw new ArgumentException("invalid_capture");
         var digest = Convert.ToHexString(SHA256.HashData(rendered)).ToLowerInvariant();
         var prefix = Utf8.GetBytes($"<!-- beamkeep-capture-v1:{operationId:N}:{rendered.Length.ToString(CultureInfo.InvariantCulture)}:{digest} -->\n");
         var suffix = Utf8.GetBytes("\n<!-- beamkeep-capture-end -->\n");
@@ -41,7 +42,7 @@ public static class ManagedNoteFormat
             if (!line.StartsWith(prefix, StringComparison.Ordinal) || !line.EndsWith(" -->", StringComparison.Ordinal)) throw new BeamKeepException("MANAGED_NOTE_CHANGED");
             var parts = line[prefix.Length..^4].Split(':');
             if (parts.Length != 3 || !Guid.TryParseExact(parts[0], "N", out var id) || id == Guid.Empty || !operations.Add(id) ||
-                !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int length) || length is <= 0 or > 2_097_152)
+                !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int length) || length is <= 0 or > Limits.MaxRenderedCaptureBytes)
                 throw new BeamKeepException("MANAGED_NOTE_CHANGED");
             offset = newline + 1;
             if (length > note.Length - offset || suffix.Length > note.Length - offset - length) throw new BeamKeepException("MANAGED_NOTE_INCOMPLETE");

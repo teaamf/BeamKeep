@@ -1,13 +1,15 @@
 export interface Capture {operationId:string;text:string;pageUrl:string;frameUrl:string|null;title:string;capturedAt:string}
 export interface Destination {id:string;label:string}
-export type Status = 'ready'|'confirmed'|'needsDestination'|'rejected'|'partial'|'unknown';
+// Native protocol v1 wire values; BeamKeep.Core.ProtocolStatus is the C# counterpart.
+export const STATUSES=['ready','confirmed','needsDestination','rejected','partial','unknown'] as const;
+export type Status = typeof STATUSES[number];
 export interface Response {protocolVersion:1;requestId:string;status:Status;errorCode?:string|null;destinationLabel?:string|null;operationId?:string|null;destinations?:Destination[]|null;evidenceScope?:'localFilesystem'}
 export function validResponse(value:unknown,requestId:string,operationId?:string):value is Response {
  if (!value || typeof value !== 'object') return false;
  const r=value as Response;
  const keys=new Set(['protocolVersion','requestId','status','errorCode','destinationLabel','operationId','destinations','evidenceScope']);
  if(Object.keys(value).some(key=>!keys.has(key)))return false;
- return r.protocolVersion===1 && r.requestId===requestId && ['ready','confirmed','needsDestination','rejected','partial','unknown'].includes(r.status) &&
+ return r.protocolVersion===1 && r.requestId===requestId && (STATUSES as readonly string[]).includes(r.status) &&
   (operationId ? r.operationId===operationId : r.operationId==null) &&
   (r.status!=='confirmed' || r.errorCode==null && r.destinations==null) &&
   (r.status!=='needsDestination' || r.errorCode==null && Array.isArray(r.destinations)) &&

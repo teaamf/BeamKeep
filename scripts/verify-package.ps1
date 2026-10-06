@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 param([string]$PackageDirectory = (Join-Path (Split-Path $PSScriptRoot) 'artifacts\package\BeamKeep'))
 $ErrorActionPreference = 'Stop'
 $manifest = @(Get-Content -LiteralPath (Join-Path $PackageDirectory 'SHA256SUMS.json') -Raw | ConvertFrom-Json)

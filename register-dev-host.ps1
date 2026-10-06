@@ -8,7 +8,9 @@ if ($extensionId -notmatch '^[a-p]{32}$') { throw 'Invalid extension identity.' 
 if (!$Unregister) {
     if (!(Test-Path $hostExecutable)) { throw 'Run package.ps1 first.' }
     New-Item -ItemType Directory -Path (Split-Path $manifestPath) -Force | Out-Null
-    @{name='com.beamkeep.host';description='BeamKeep developer capture host';path=$hostExecutable;type='stdio';allowed_origins=@("chrome-extension://$extensionId/")} | ConvertTo-Json | Set-Content $manifestPath -Encoding utf8NoBOM
+    $manifestJson = @{name='com.beamkeep.host';description='BeamKeep developer capture host';path=$hostExecutable;type='stdio';allowed_origins=@("chrome-extension://$extensionId/")} | ConvertTo-Json
+    # UTF-8 without BOM on both Windows PowerShell 5.1 and PowerShell 7.
+    [IO.File]::WriteAllText($manifestPath, $manifestJson + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
 }
 foreach ($browser in @('Google\Chrome','Microsoft\Edge')) {
     $subkey = "Software\$browser\NativeMessagingHosts\com.beamkeep.host"

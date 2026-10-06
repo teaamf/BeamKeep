@@ -1,4 +1,4 @@
-import {allowedChoice,validCapture,validResponse,type Capture,type Destination,type Response} from './protocol';
+import {STATUSES,allowedChoice,validCapture,validResponse,type Capture,type Destination,type Response} from './protocol';
 
 const HOST='com.beamkeep.host';
 const SESSION_KEY='captureSession';
@@ -63,7 +63,7 @@ const initialized=(async()=>{
   const saved=(await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY];
   if(saved){
    const s=saved.state;
-   const validState=s && ['ready','confirmed','needsDestination','rejected','partial','unknown','saving','checking'].includes(s.status) &&
+   const validState=s && [...STATUSES,'saving','checking'].includes(s.status) &&
     Object.keys(s).every(key=>['status','message','destinations','lastOperationId','checkKind'].includes(key)) &&
     (s.lastOperationId===undefined || validOperationId(s.lastOperationId)) &&
     (s.checkKind===undefined || s.checkKind==='handshake' || s.checkKind==='status') &&

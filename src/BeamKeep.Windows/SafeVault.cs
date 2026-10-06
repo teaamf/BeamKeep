@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using BeamKeep.Core;
 using Microsoft.Win32.SafeHandles;
+using static BeamKeep.Core.ProtocolStatus;
 
 namespace BeamKeep.Windows;
 
@@ -10,6 +12,15 @@ public sealed record LocalWriteResult(string Status, string? ErrorCode);
 // until provider residency/containment experiments establish a supported policy.
 public static class SafeVault
 {
+    // CreateFileW and BY_HANDLE_FILE_INFORMATION values used by this writer.
+    private const uint GenericRead = 0x80000000, GenericReadWrite = 0xC0000000, FileReadAttributes = 0x80;
+    private const uint ShareNone = 0, ShareRead = 1;
+    private const uint CreateNew = 1, OpenExisting = 3, OpenAlways = 4;
+    private const uint OpenReparsePoint = 0x00200000, BackupSemantics = 0x02000000;
+    private const uint DirectoryAttribute = 0x10, ReparsePointAttribute = 0x400;
+    private const int ErrorFileNotFound = 2, ErrorPathNotFound = 3, ErrorAccessDenied = 5, ErrorSharingViolation = 32,
+        ErrorLockViolation = 33, ErrorFileExists = 80, ErrorDiskFull = 112, ErrorAlreadyExists = 183;
+
     public static DestinationLocation Authorize(string destinationId, string rootPath, string folder)
     {
         using var chain = OpenChain(rootPath, folder, null, null);
@@ -22,17 +33,17 @@ public static class SafeVault
     // a final-component reparse point or mutate a file with aliases.
     internal static FileStream OpenDataFile(string path, bool create, bool write)
     {
-        var handle = CreateFile(path, write ? 0xC0000000u : 0x80000000u, write ? 0u : 1u,
-            IntPtr.Zero, create ? 1u : 3u, 0x00200000, IntPtr.Zero);
+        var handle = CreateFile(path, write ? GenericReadWrite : GenericRead, write ? ShareNone : ShareRead,
+            IntPtr.Zero, create ? CreateNew : OpenExisting, OpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             int code = Marshal.GetLastWin32Error(); handle.Dispose();
-            throw new BeamKeepException(code is 80 or 183 ? "OPERATION_ALREADY_EXISTS" : Map(code));
+            throw new BeamKeepException(code is ErrorFileExists or ErrorAlreadyExists ? "OPERATION_ALREADY_EXISTS" : Map(code));
         }
         try
         {
             var info = Info(handle);
-            if ((info.Attributes & (0x400 | 0x10)) != 0 || info.Links != 1)
+            if (!IsOrdinaryFile(info))
                 throw new BeamKeepException("UNSAFE_DESTINATION");
             return new FileStream(handle, write ? FileAccess.ReadWrite : FileAccess.Read);
         }
@@ -61,8 +72,8 @@ public static class SafeVault
     // subsequently edits or replaces the note. The receipt contains no captured text.
     public static LocalWriteResult AppendExisting(DestinationLocation location, Guid operationId, byte[] content, string dataDirectory)
     {
-        if (operationId == Guid.Empty || content.Length is 0 or > 2_097_152) return new("rejected", "INVALID_CAPTURE");
-        if (!ValidNoteFileName(location.NoteFileName)) return new("rejected", "UNSAFE_DESTINATION");
+        if (operationId == Guid.Empty || content.Length is 0 or > Limits.MaxRenderedCaptureBytes) return new(Rejected, "INVALID_CAPTURE");
+        if (!ValidNoteFileName(location.NoteFileName)) return new(Rejected, "UNSAFE_DESTINATION");
         bool changed = false;
         byte[] prior = [], addition = [], actual = [];
         try
@@ -77,8 +88,8 @@ public static class SafeVault
             string separator = text.Length == 0 || text == "\uFEFF" || text.EndsWith(newline + newline, StringComparison.Ordinal) ? ""
                 : text.EndsWith(newline, StringComparison.Ordinal) ? newline : newline + newline;
             addition = utf8.GetBytes(separator + utf8.GetString(content).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\n", newline, StringComparison.Ordinal));
-            if (prior.Length + addition.Length > ManagedNoteFormat.MaximumNoteBytes) return new("rejected", "NOTE_TOO_LARGE");
-            if (!OperationReservations.TryReserve(dataDirectory, operationId)) return new("unknown", "OPERATION_ALREADY_EXISTS");
+            if (prior.Length + addition.Length > ManagedNoteFormat.MaximumNoteBytes) return new(Rejected, "NOTE_TOO_LARGE");
+            if (!OperationReservations.TryReserve(dataDirectory, operationId)) return new(Unknown, "OPERATION_ALREADY_EXISTS");
             changed = true;
             stream.Write(addition);
             stream.Flush(true);
@@ -86,26 +97,23 @@ public static class SafeVault
             actual = new byte[prior.Length + addition.Length];
             stream.ReadExactly(actual);
             if (stream.Length != actual.Length || !actual.AsSpan(0, prior.Length).SequenceEqual(prior) ||
-                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new("unknown", "WRITE_VERIFICATION_FAILED");
-            return new("confirmed", null);
+                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new(Unknown, "WRITE_VERIFICATION_FAILED");
+            return new(Confirmed, null);
         }
-        catch (BeamKeepException ex) { return new(changed ? "partial" : "rejected", ex.Code); }
-        catch (UnauthorizedAccessException) { return new(changed ? "partial" : "rejected", "PERMISSION_DENIED"); }
-        catch (IOException) { return new(changed ? "partial" : "rejected", "DESTINATION_IO_ERROR"); }
-        catch (DecoderFallbackException) { return new("rejected", "INVALID_NOTE_ENCODING"); }
-        catch (ArgumentException) { return new(changed ? "partial" : "rejected", "UNSAFE_DESTINATION"); }
-        catch (NotSupportedException) { return new(changed ? "partial" : "rejected", "UNSAFE_DESTINATION"); }
+        // DecoderFallbackException is an ArgumentException; classify it first.
+        catch (DecoderFallbackException) { return new(Rejected, "INVALID_NOTE_ENCODING"); }
+        catch (Exception ex) when (Failure(ex, changed, "UNSAFE_DESTINATION") is { } failure) { return failure; }
         finally { Array.Clear(prior); Array.Clear(addition); Array.Clear(actual); }
     }
 
     private static SafeFileHandle OpenExistingNote(string file, bool write)
     {
-        var handle = CreateFile(file, write ? 0xC0000000u : 0x80000000u, write ? 0u : 1u, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        var handle = CreateFile(file, write ? GenericReadWrite : GenericRead, write ? ShareNone : ShareRead, IntPtr.Zero, OpenExisting, OpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid) { int code = Marshal.GetLastWin32Error(); handle.Dispose(); throw new BeamKeepException(Map(code)); }
         try
         {
             var info = Info(handle);
-            if ((info.Attributes & (0x400 | 0x10)) != 0 || info.Links != 1) throw new BeamKeepException("UNSAFE_DESTINATION");
+            if (!IsOrdinaryFile(info)) throw new BeamKeepException("UNSAFE_DESTINATION");
             return handle;
         }
         catch { handle.Dispose(); throw; }
@@ -128,22 +136,22 @@ public static class SafeVault
 
     public static LocalWriteResult Create(DestinationLocation location, Guid operationId, byte[] content)
     {
-        if (operationId == Guid.Empty || content.Length > 2_097_152) return new("rejected", "INVALID_CAPTURE");
+        if (operationId == Guid.Empty || content.Length > Limits.MaxRenderedCaptureBytes) return new(Rejected, "INVALID_CAPTURE");
         bool created = false;
         try
         {
             using var chain = OpenChain(location.RootPath, location.Folder, location.RootIdentity, location.FolderIdentity);
             string file = Path.Combine(chain.DestinationPath, $"capture-{operationId:N}.md");
-            using var handle = CreateFile(file, 0xC0000000, 1, IntPtr.Zero, 1, 0x00200000, IntPtr.Zero);
+            using var handle = CreateFile(file, GenericReadWrite, ShareRead, IntPtr.Zero, CreateNew, OpenReparsePoint, IntPtr.Zero);
             if (handle.IsInvalid)
             {
                 int error = Marshal.GetLastWin32Error();
-                return error is 80 or 183 ? new("unknown", "OPERATION_ALREADY_EXISTS") : new("rejected", Map(error));
+                return error is ErrorFileExists or ErrorAlreadyExists ? new(Unknown, "OPERATION_ALREADY_EXISTS") : new(Rejected, Map(error));
             }
             created = true;
             var information = Info(handle);
-            if ((information.Attributes & 0x400) != 0 || information.Links != 1)
-                return new("partial", "UNSAFE_DESTINATION");
+            if ((information.Attributes & ReparsePointAttribute) != 0 || information.Links != 1)
+                return new(Partial, "UNSAFE_DESTINATION");
             using var stream = new FileStream(handle, FileAccess.ReadWrite);
             stream.Write(content);
             stream.Flush(true);
@@ -151,14 +159,10 @@ public static class SafeVault
             byte[] actual = new byte[content.Length];
             stream.ReadExactly(actual);
             if (stream.Length != content.Length || !actual.AsSpan().SequenceEqual(content))
-                return new("unknown", "WRITE_VERIFICATION_FAILED");
-            return new("confirmed", null);
+                return new(Unknown, "WRITE_VERIFICATION_FAILED");
+            return new(Confirmed, null);
         }
-        catch (BeamKeepException ex) { return new(created ? "partial" : "rejected", ex.Code); }
-        catch (UnauthorizedAccessException) { return new(created ? "partial" : "rejected", "PERMISSION_DENIED"); }
-        catch (IOException) { return new(created ? "partial" : "rejected", "DESTINATION_IO_ERROR"); }
-        catch (ArgumentException) { return new(created ? "partial" : "rejected", "UNSAFE_DESTINATION"); }
-        catch (NotSupportedException) { return new(created ? "partial" : "rejected", "UNSAFE_DESTINATION"); }
+        catch (Exception ex) when (Failure(ex, created, "UNSAFE_DESTINATION") is { } failure) { return failure; }
     }
 
     // Experimental until concurrency/failure-injection and independent audit gates pass.
@@ -172,26 +176,26 @@ public static class SafeVault
             addition = ManagedNoteFormat.Block(operationId, content);
             using var chain = OpenChain(location.RootPath, location.Folder, location.RootIdentity, location.FolderIdentity);
             string file = Path.Combine(chain.DestinationPath, $"source-v1-{sourceKey}.md");
-            using var handle = CreateFile(file, 0xC0000000, 0, IntPtr.Zero, 4, 0x00200000, IntPtr.Zero);
+            using var handle = CreateFile(file, GenericReadWrite, ShareNone, IntPtr.Zero, OpenAlways, OpenReparsePoint, IntPtr.Zero);
             int openError = Marshal.GetLastWin32Error();
-            if (handle.IsInvalid) return new("rejected", Map(openError));
-            bool existed = openError == 183;
+            if (handle.IsInvalid) return new(Rejected, Map(openError));
+            bool existed = openError == ErrorAlreadyExists;
             changed = !existed;
             var information = Info(handle);
-            if ((information.Attributes & (0x400 | 0x10)) != 0 || information.Links != 1)
-                return new(changed ? "partial" : "rejected", "UNSAFE_DESTINATION");
+            if (!IsOrdinaryFile(information))
+                return new(changed ? Partial : Rejected, "UNSAFE_DESTINATION");
             using var stream = new FileStream(handle, FileAccess.ReadWrite);
-            if (stream.Length > ManagedNoteFormat.MaximumNoteBytes) return new("rejected", "MANAGED_NOTE_TOO_LARGE");
+            if (stream.Length > ManagedNoteFormat.MaximumNoteBytes) return new(Rejected, "MANAGED_NOTE_TOO_LARGE");
             if (existed)
             {
                 prior = new byte[(int)stream.Length];
                 stream.ReadExactly(prior);
                 var operations = ManagedNoteFormat.Inspect(prior, sourceKey);
-                if (operations.Contains(operationId)) return new("unknown", "OPERATION_ALREADY_EXISTS");
+                if (operations.Contains(operationId)) return new(Unknown, "OPERATION_ALREADY_EXISTS");
             }
             else prior = header;
             if (prior.Length + addition.Length > ManagedNoteFormat.MaximumNoteBytes)
-                return new(changed ? "partial" : "rejected", "MANAGED_NOTE_TOO_LARGE");
+                return new(changed ? Partial : Rejected, "MANAGED_NOTE_TOO_LARGE");
             changed = true;
             if (!existed) stream.Write(prior);
             stream.Write(addition);
@@ -200,16 +204,29 @@ public static class SafeVault
             actual = new byte[prior.Length + addition.Length];
             stream.ReadExactly(actual);
             if (stream.Length != actual.Length || !actual.AsSpan(0, prior.Length).SequenceEqual(prior) ||
-                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new("unknown", "WRITE_VERIFICATION_FAILED");
-            return new("confirmed", null);
+                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new(Unknown, "WRITE_VERIFICATION_FAILED");
+            return new(Confirmed, null);
         }
-        catch (BeamKeepException ex) { return new(changed ? "partial" : "rejected", ex.Code); }
-        catch (UnauthorizedAccessException) { return new(changed ? "partial" : "rejected", "PERMISSION_DENIED"); }
-        catch (IOException) { return new(changed ? "partial" : "rejected", "DESTINATION_IO_ERROR"); }
-        catch (ArgumentException) { return new(changed ? "partial" : "rejected", "INVALID_CAPTURE"); }
-        catch (NotSupportedException) { return new(changed ? "partial" : "rejected", "UNSAFE_DESTINATION"); }
+        catch (Exception ex) when (Failure(ex, changed, "INVALID_CAPTURE") is { } failure) { return failure; }
         finally { Array.Clear(prior); Array.Clear(addition); Array.Clear(actual); }
     }
+
+    // One outcome mapping for every writer: before mutation a failure is a known
+    // rejection; once mutation began it is partial. Unlisted exception types propagate.
+    private static LocalWriteResult? Failure(Exception exception, bool mutated, string argumentCode)
+    {
+        string status = mutated ? Partial : Rejected;
+        return exception switch
+        {
+            BeamKeepException known => new(status, known.Code),
+            UnauthorizedAccessException => new(status, "PERMISSION_DENIED"),
+            IOException => new(status, "DESTINATION_IO_ERROR"),
+            ArgumentException => new(status, argumentCode),
+            NotSupportedException => new(status, "UNSAFE_DESTINATION"),
+            _ => null
+        };
+    }
+
     private static DirectoryChain OpenChain(string rootPath, string folder, string? expectedIdentity, string? expectedFolderIdentity)
     {
         if (string.IsNullOrWhiteSpace(rootPath) || !Path.IsPathFullyQualified(rootPath) ||
@@ -236,7 +253,7 @@ public static class SafeVault
                 chain.Add(OpenDirectory(current));
             }
             var rootInfo = Info(chain.Handles[^1]);
-            chain.RootIdentity = $"{rootInfo.Volume:x8}:{rootInfo.IndexHigh:x8}{rootInfo.IndexLow:x8}";
+            chain.RootIdentity = Identity(rootInfo);
             if (expectedIdentity is not null && expectedIdentity != chain.RootIdentity)
                 throw new BeamKeepException("DESTINATION_CHANGED");
             foreach (var component in relativeParts)
@@ -246,7 +263,7 @@ public static class SafeVault
             }
             chain.DestinationPath = current;
             var destinationInfo = Info(chain.Handles[^1]);
-            chain.DestinationIdentity = $"{destinationInfo.Volume:x8}:{destinationInfo.IndexHigh:x8}{destinationInfo.IndexLow:x8}";
+            chain.DestinationIdentity = Identity(destinationInfo);
             if (expectedFolderIdentity is not null && expectedFolderIdentity != chain.DestinationIdentity)
                 throw new BeamKeepException("DESTINATION_CHANGED");
             return chain;
@@ -265,12 +282,12 @@ public static class SafeVault
 
     private static SafeFileHandle OpenDirectory(string path)
     {
-        var handle = CreateFile(path, 0x80, 1, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+        var handle = CreateFile(path, FileReadAttributes, ShareRead, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid) { int code = Marshal.GetLastWin32Error(); handle.Dispose(); throw new BeamKeepException(Map(code)); }
         try
         {
             var info = Info(handle);
-            if ((info.Attributes & 0x10) == 0 || (info.Attributes & 0x400) != 0)
+            if ((info.Attributes & DirectoryAttribute) == 0 || (info.Attributes & ReparsePointAttribute) != 0)
                 throw new BeamKeepException("UNSUPPORTED_REPARSE_POINT");
             return handle;
         }
@@ -279,12 +296,18 @@ public static class SafeVault
 
     private static string Map(int code) => code switch
     {
-        2 or 3 => "DESTINATION_UNAVAILABLE",
-        5 => "PERMISSION_DENIED",
-        32 or 33 => "DESTINATION_BUSY",
-        112 => "DISK_FULL",
+        ErrorFileNotFound or ErrorPathNotFound => "DESTINATION_UNAVAILABLE",
+        ErrorAccessDenied => "PERMISSION_DENIED",
+        ErrorSharingViolation or ErrorLockViolation => "DESTINATION_BUSY",
+        ErrorDiskFull => "DISK_FULL",
         _ => "DESTINATION_IO_ERROR"
     };
+
+    // Mutate only ordinary files: one link, neither a directory nor a reparse point.
+    private static bool IsOrdinaryFile(FileInformation info) =>
+        (info.Attributes & (ReparsePointAttribute | DirectoryAttribute)) == 0 && info.Links == 1;
+
+    private static string Identity(FileInformation info) => $"{info.Volume:x8}:{info.IndexHigh:x8}{info.IndexLow:x8}";
 
     private static FileInformation Info(SafeFileHandle handle)
     {

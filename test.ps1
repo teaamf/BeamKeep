@@ -14,9 +14,10 @@ foreach ($project in @('tests\BeamKeep.Core.Tests\BeamKeep.Core.Tests.csproj','t
         if ($LASTEXITCODE -ne 0) { throw "Tests failed: $project" }
     }
 }
-& (Join-Path $PSScriptRoot 'scripts\smoke-release-promotion.ps1')
 if (!(Test-Path 'extension\package.json')) { throw 'Required extension package missing.' }
 & {
     Push-Location extension
     try { & npm.cmd test; if ($LASTEXITCODE -ne 0) { throw 'Browser unit tests failed' } } finally { Pop-Location }
 }
+# Release tooling needs PowerShell 7; it runs after every application suite.
+& (Join-Path $PSScriptRoot 'scripts\smoke-release-promotion.ps1')

@@ -8,7 +8,7 @@ public static class UrlNormalizer
     public static bool TryNormalize(string? value, out Uri? uri)
     {
         uri = null;
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 8192 || value.Any(char.IsControl) || value.Contains('\\')) return false;
+        if (string.IsNullOrWhiteSpace(value) || value.Length > Limits.MaxUrlChars || value.Any(char.IsControl) || value.Contains('\\')) return false;
         if (!Uri.TryCreate(value, UriKind.Absolute, out var parsed) ||
             (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp) ||
             string.IsNullOrEmpty(parsed.Host) || !string.IsNullOrEmpty(parsed.UserInfo)) return false;
@@ -24,14 +24,14 @@ public static class UrlNormalizer
 
 public static class CapturePolicy
 {
-    public const int MaxTextLength = 100_000;
+    public const int MaxTextLength = Limits.MaxCaptureTextChars;
     public static string? Validate(CapturePayload? capture)
     {
         if (capture is null || capture.OperationId == Guid.Empty) return "invalid_capture";
         if (string.IsNullOrWhiteSpace(capture.Text) || capture.Text.Length > MaxTextLength || capture.Text.Contains('\0')) return "invalid_text";
-        if (capture.Title is null || capture.Title.Length > 2048 || capture.Title.Contains('\0')) return "invalid_title";
+        if (capture.Title is null || capture.Title.Length > Limits.MaxTitleChars || capture.Title.Contains('\0')) return "invalid_title";
         if (!UrlNormalizer.TryNormalize(capture.PageUrl, out _)) return "invalid_page_url";
-        if (capture.FrameUrl is { } frame && (frame.Length > 8192 || frame.Any(char.IsControl))) return "invalid_frame_url";
+        if (capture.FrameUrl is { } frame && (frame.Length > Limits.MaxUrlChars || frame.Any(char.IsControl))) return "invalid_frame_url";
         if (capture.CapturedAt == default) return "invalid_timestamp";
         return null;
     }
@@ -72,7 +72,7 @@ public static class RoutingEngine
     public static bool TryParseRuleHost(string? input, out string host)
     {
         host = "";
-        if (string.IsNullOrWhiteSpace(input) || input.Length > 8192 || input.Any(char.IsControl)) return false;
+        if (string.IsNullOrWhiteSpace(input) || input.Length > Limits.MaxUrlChars || input.Any(char.IsControl)) return false;
         var candidate = input.Trim();
         if (UrlNormalizer.TryNormalize(candidate, out var url)) candidate = url!.IdnHost;
         candidate = candidate.TrimEnd('.');
