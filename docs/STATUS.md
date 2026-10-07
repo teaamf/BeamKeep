@@ -232,3 +232,20 @@ Independent review (fresh-context agent, two passes) found and verified fixes fo
 Checked: 43 core, 197 Windows (+23 compaction checks, ledger row D7) and 45 extension checks; ledger 152 cited checks; release smoke; build with zero warnings.
 
 Not run: real process-kill or power-loss compaction, cross-process `Compact` vs `Begin` races, performance at the ceiling, and installer downgrade refusal (option A).
+
+Merge and packaging (2026-10-07, owner-approved):
+- `workflow-handoff-2026-10-06` was fast-forwarded to `22953c4` (local, not pushed).
+- In the main checkout, `build.ps1`, `test.ps1` and `package.ps1` passed under PowerShell 7.5.11:
+  - 0 warnings
+  - 43 core, 197 Windows and 45 extension checks
+  - ledger: 152 cited checks
+  - release smoke: 2/2
+  - package: 416 checksums verified
+- Unsigned installer: 62,097,654 bytes, SHA-256 `2145c81ec98130d8668141e95364e000ed4a85676e6765428bc342b356622ab5`.
+
+Owner-approved but blocked by this session's permission policy ("unauthorized persistence" on HKCU registry writes):
+- `register-dev-host.ps1`
+- the installer lifecycle smoke
+- stable Chrome/Edge testing
+
+None ran, and the registry is unchanged. Commands for the owner are in HANDOFF §9.
