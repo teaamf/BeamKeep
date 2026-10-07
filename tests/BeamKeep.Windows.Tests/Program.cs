@@ -547,6 +547,166 @@ Directory.CreateDirectory(@"\\?\" + dottedData + @".\operations-v1");
 try { using var dottedDelivery = new OperationJournal(dottedData + ".").Begin(capture with { OperationId = Guid.NewGuid() }, configuration.Routing.Destinations[0], 1); }
 catch (Exception ex) when (ex is BeamKeepException or IOException or UnauthorizedAccessException) { }
 Check(!Directory.EnumerateFileSystemEntries(@"\\?\" + dottedData + @".\operations-v1").Any(), "journal never writes through a non-canonical data directory");
+// Journal v2 compaction (risk K17). The shipped host only reads segments; tests compact.
+var compactRoot = Path.Combine(testRoot, "compact-state");
+Directory.CreateDirectory(compactRoot);
+var compactJournal = new OperationJournal(compactRoot);
+var compactDestination = configuration.Routing.Destinations[0];
+var compactOps = new List<(CapturePayload Capture, LocalWriteResult Result)>();
+LocalWriteResult[] compactOutcomes = [new("confirmed", null), new("rejected", "DESTINATION_BUSY"), new("unknown", "DELIVERY_INTERRUPTED"), new("partial", "UNSAFE_DESTINATION")];
+(CapturePayload, LocalWriteResult) Journaled(LocalWriteResult outcome)
+{
+    var op = capture with { OperationId = Guid.NewGuid() };
+    using var delivery = compactJournal.Begin(op, compactDestination, 1);
+    return (op, delivery.Complete(outcome));
+}
+for (int i = 0; i < 24; i++) compactOps.Add(Journaled(compactOutcomes[i % 4]));
+var compactInterrupted = capture with { OperationId = Guid.NewGuid() };
+compactJournal.Begin(compactInterrupted, compactDestination, 1).Dispose();
+string compactOperations = Path.Combine(compactRoot, "operations-v1");
+Dictionary<Guid, LocalWriteResult> CompactStatuses() =>
+    compactOps.Select(x => x.Capture.OperationId).Append(compactInterrupted.OperationId).ToDictionary(id => id, compactJournal.Status);
+bool SameStatuses(Dictionary<Guid, LocalWriteResult> before) => CompactStatuses().All(x => before[x.Key] == x.Value);
+bool NoRedelivery(IEnumerable<(CapturePayload Capture, LocalWriteResult Result)> ops) =>
+    ops.All(x => { using var again = compactJournal.Begin(x.Capture, compactDestination, 1); return again.Previous == x.Result; });
+bool OnlyInterruptedLive() => Directory.GetFiles(compactOperations, "*.jsonl").Select(Path.GetFileNameWithoutExtension).SequenceEqual([compactInterrupted.OperationId.ToString("N")]);
+var compactBefore = CompactStatuses();
+Check(compactBefore[compactInterrupted.OperationId] is { Status: "unknown", ErrorCode: "OPERATION_INTERRUPTED" } &&
+    compactJournal.Compact(10) == 10 && compactJournal.Compact(10) == 10 && compactJournal.Compact(10) == 4 && compactJournal.Compact(10) == 0,
+    "compaction seals completed records in bounded batches");
+Check(OnlyInterruptedLive(), "compaction leaves only the interrupted operation live");
+Check(SameStatuses(compactBefore), "compaction preserves every operation status");
+bool reuseRefused;
+using (var reused = compactJournal.Begin(compactOps[0].Capture with { Text = "changed" }, compactDestination, 1))
+    reuseRefused = reused.Previous is { Status: "rejected", ErrorCode: "OPERATION_ID_REUSED" };
+Check(NoRedelivery(compactOps) && reuseRefused && OnlyInterruptedLive(), "compacted operations are never delivered again");
+foreach (var step in new[] { "segment-written", "segment-renamed", "manifest-replaced", "live-record-deleted" })
+{
+    var fresh = Enumerable.Range(0, 3).Select(_ => Journaled(new("confirmed", null))).ToList();
+    compactOps.AddRange(fresh);
+    var before = CompactStatuses();
+    bool stopped = false;
+    OperationJournal.CompactionStep = s => { if (s == step) throw new IOException("Injected stop at " + s); };
+    try { compactJournal.Compact(); } catch (IOException) { stopped = true; }
+    finally { OperationJournal.CompactionStep = null; }
+    bool intact = SameStatuses(before) && NoRedelivery(fresh);
+    compactJournal.Compact();
+    Check(stopped && intact && SameStatuses(before) && NoRedelivery(fresh) && OnlyInterruptedLive(),
+        "compaction stopped after " + step + " keeps every status and replay protection");
+}
+{
+    // Stop inside the very first compaction, before any manifest exists, in a data directory
+    // deep enough that every journal and segment path exceeds MAX_PATH.
+    var firstRoot = Path.Combine(testRoot, "compact-first");
+    while (firstRoot.Length <= 260) firstRoot = Path.Combine(firstRoot, "nested-journal-folder");
+    Directory.CreateDirectory(firstRoot);
+    var firstJournal = new OperationJournal(firstRoot);
+    var firstOps = Enumerable.Range(0, 3).Select(_ =>
+    {
+        var op = capture with { OperationId = Guid.NewGuid() };
+        using var delivery = firstJournal.Begin(op, compactDestination, 1);
+        return (Capture: op, Result: delivery.Complete(new("confirmed", null)));
+    }).ToList();
+    OperationJournal.CompactionStep = s => { if (s == "segment-renamed") throw new IOException("Injected stop"); };
+    try { firstJournal.Compact(); } catch (IOException) { }
+    finally { OperationJournal.CompactionStep = null; }
+    bool failSafe = firstOps.All(x => firstJournal.Status(x.Capture.OperationId) is { Status: "unknown", ErrorCode: "JOURNAL_UNAVAILABLE" });
+    // An unlisted segment is discarded only when every live copy is identical. Replace one live
+    // record with a valid differing one (same key, other result): compaction must keep the segment.
+    string firstOperations = Path.Combine(firstRoot, "operations-v1");
+    var firstTwin = Path.Combine(testRoot, "compact-first-twin", "operations-v1");
+    Directory.CreateDirectory(firstTwin);
+    File.Copy(Path.Combine(firstOperations, "key.dpapi"), Path.Combine(firstTwin, "key.dpapi"));
+    using (var twinDelivery = new OperationJournal(Path.GetDirectoryName(firstTwin)!).Begin(firstOps[0].Capture, compactDestination, 1))
+        twinDelivery.Complete(new("rejected", "DESTINATION_BUSY"));
+    string firstLive = Path.Combine(firstOperations, $"{firstOps[0].Capture.OperationId:N}.jsonl");
+    var originalLive = File.ReadAllBytes(firstLive);
+    File.Copy(Path.Combine(firstTwin, $"{firstOps[0].Capture.OperationId:N}.jsonl"), firstLive, overwrite: true);
+    bool differingRefused = false;
+    try { firstJournal.Compact(); } catch (BeamKeepException ex) { differingRefused = ex.Code == "JOURNAL_UNAVAILABLE"; }
+    bool unlistedKept = File.Exists(Path.Combine(firstOperations, "segments", "seg-000001.jsonl"));
+    File.WriteAllBytes(firstLive, originalLive);
+    Check(differingRefused && unlistedKept, "unlisted segment is kept when a live copy differs");
+    bool recovered = firstJournal.Compact() == 3 && firstOps.All(x => firstJournal.Status(x.Capture.OperationId) == x.Result) &&
+        firstOps.All(x => { using var again = firstJournal.Begin(x.Capture, compactDestination, 1); return again.Previous == x.Result; });
+    Check(failSafe && recovered, "first compaction stopped before its manifest fails safe, then recovers");
+    Check(firstOperations.Length > 260, "compaction works in a data directory beyond MAX_PATH");
+}
+string compactSegments = Path.Combine(compactOperations, "segments");
+string firstSegment = Path.Combine(compactSegments, "seg-000001.jsonl"), compactManifest = Path.Combine(compactSegments, "MANIFEST.json");
+var probeOperation = compactOps[0];
+var beforeTampering = CompactStatuses();
+bool UnavailableWhile(Action tamper, Action restore)
+{
+    tamper();
+    try
+    {
+        var newcomer = capture with { OperationId = Guid.NewGuid() };
+        bool refused;
+        using (var attempt = compactJournal.Begin(newcomer, compactDestination, 1)) refused = attempt.Previous is { Status: "unknown", ErrorCode: "JOURNAL_UNAVAILABLE" };
+        return refused && compactJournal.Status(probeOperation.Capture.OperationId) is { Status: "unknown", ErrorCode: "JOURNAL_UNAVAILABLE" } &&
+            !File.Exists(Path.Combine(compactOperations, $"{newcomer.OperationId:N}.jsonl"));
+    }
+    finally { restore(); }
+}
+var segmentBytes = File.ReadAllBytes(firstSegment); var editedSegment = segmentBytes.ToArray(); editedSegment[10] ^= 1;
+Check(UnavailableWhile(() => File.WriteAllBytes(firstSegment, editedSegment), () => File.WriteAllBytes(firstSegment, segmentBytes)),
+    "edited segment makes the journal unknown and refuses new delivery");
+var manifestText = File.ReadAllText(compactManifest);
+Check(UnavailableWhile(() => File.WriteAllText(compactManifest, manifestText.Replace("\"records\":10", "\"records\":11")), () => File.WriteAllText(compactManifest, manifestText)),
+    "edited segment manifest makes the journal unknown and refuses new delivery");
+Check(UnavailableWhile(() => File.Move(firstSegment, firstSegment + ".away"), () => File.Move(firstSegment + ".away", firstSegment)),
+    "missing segment makes the journal unknown and refuses new delivery");
+// Hidden outside segments\, so no unexplained file there masks how missing manifests are handled.
+string hiddenManifest = Path.Combine(compactRoot, "MANIFEST.hidden");
+Check(UnavailableWhile(() => File.Move(compactManifest, hiddenManifest), () => File.Move(hiddenManifest, compactManifest)),
+    "missing segment manifest makes the journal unknown and refuses new delivery");
+string strayFuture = Path.Combine(compactSegments, "seg-000099.jsonl");
+Check(UnavailableWhile(() => File.Copy(firstSegment, strayFuture), () => File.Delete(strayFuture)),
+    "unlisted segment beyond the next one makes the journal unknown and refuses new delivery");
+string secondSegment = Path.Combine(compactSegments, "seg-000002.jsonl");
+Check(UnavailableWhile(() => { File.Move(firstSegment, firstSegment + ".swap"); File.Move(secondSegment, firstSegment); File.Move(firstSegment + ".swap", secondSegment); },
+    () => { File.Move(secondSegment, secondSegment + ".swap"); File.Move(firstSegment, secondSegment); File.Move(secondSegment + ".swap", firstSegment); }),
+    "swapped segments make the journal unknown and refuse new delivery");
+int sealedFiles = Directory.GetFiles(compactSegments, "seg-*").Length;
+File.Move(compactManifest, hiddenManifest);
+bool compactionRefused = false;
+try { compactJournal.Compact(); } catch (BeamKeepException ex) { compactionRefused = ex.Code == "JOURNAL_UNAVAILABLE"; }
+bool sealedKept = Directory.GetFiles(compactSegments, "seg-*").Length == sealedFiles;
+File.Move(hiddenManifest, compactManifest);
+Check(compactionRefused && sealedKept, "compaction never discards segments whose manifest is missing");
+File.Move(firstSegment, Path.Combine(compactSegments, "SEG-000001.JSONL"));
+compactJournal.Compact();
+bool listedKept = File.Exists(Path.Combine(compactSegments, "SEG-000001.JSONL"));
+File.Move(Path.Combine(compactSegments, "SEG-000001.JSONL"), firstSegment);
+Check(listedKept && SameStatuses(beforeTampering), "compaction never deletes a listed segment whatever its name case");
+// A valid live record that differs from its sealed copy (same key, other result) is unknown.
+var twinOperations = Path.Combine(testRoot, "compact-twin", "operations-v1");
+Directory.CreateDirectory(twinOperations);
+File.Copy(Path.Combine(compactOperations, "key.dpapi"), Path.Combine(twinOperations, "key.dpapi"));
+var sealedTarget = compactOps[0];
+using (var twinDelivery = new OperationJournal(Path.Combine(testRoot, "compact-twin")).Begin(sealedTarget.Capture, compactDestination, 1))
+    twinDelivery.Complete(new("rejected", "DESTINATION_BUSY"));
+string differingLive = Path.Combine(compactOperations, $"{sealedTarget.Capture.OperationId:N}.jsonl");
+File.Copy(Path.Combine(twinOperations, $"{sealedTarget.Capture.OperationId:N}.jsonl"), differingLive);
+bool differingUnknown;
+using (var again = compactJournal.Begin(sealedTarget.Capture, compactDestination, 1)) differingUnknown = again.Previous is { Status: "unknown", ErrorCode: "JOURNAL_UNAVAILABLE" };
+var differingStatus = compactJournal.Status(sealedTarget.Capture.OperationId);
+compactJournal.Compact();
+bool differingKept = File.Exists(differingLive);
+File.Delete(differingLive);
+Check(differingUnknown && differingStatus is { Status: "unknown", ErrorCode: "JOURNAL_UNAVAILABLE" } && differingKept &&
+    compactJournal.Status(sealedTarget.Capture.OperationId) == sealedTarget.Result, "live record that differs from its sealed copy is unknown and never discarded");
+Check(SameStatuses(beforeTampering) && NoRedelivery(compactOps), "restored segments verify again after tampering");
+File.Delete(Path.Combine(compactOperations, $"{compactInterrupted.OperationId:N}.jsonl"));
+File.Move(Path.Combine(compactOperations, "key.dpapi"), Path.Combine(compactRoot, "key.away"));
+bool keyNotRegenerated = false;
+try { compactJournal.Begin(capture with { OperationId = Guid.NewGuid() }, compactDestination, 1).Dispose(); }
+catch (BeamKeepException ex) { keyNotRegenerated = ex.Code == "JOURNAL_UNAVAILABLE"; }
+Check(keyNotRegenerated && !File.Exists(Path.Combine(compactOperations, "key.dpapi")), "missing key is never regenerated for a compacted journal");
+File.Move(Path.Combine(compactRoot, "key.away"), Path.Combine(compactOperations, "key.dpapi"));
+Check(new[] { store, markdownStore, existingStore, recoveryStore }.All(s => !Directory.Exists(Path.Combine(s.DataDirectory, "operations-v1", "segments"))),
+    "shipped native sessions never compact the journal");
 // Invariant I6: the native side has no network client. A new reference must be reviewed.
 var networkReferences = new[] { typeof(SafeVault).Assembly, typeof(CapturePolicy).Assembly }
     .SelectMany(a => a.GetReferencedAssemblies()).Select(r => r.Name!)

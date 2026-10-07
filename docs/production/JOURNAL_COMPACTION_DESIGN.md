@@ -1,6 +1,10 @@
-# Journal compaction design (risk K17) — proposal for owner review
+# Journal compaction design (risk K17)
 
-Status: **design only**. No journal code, persisted format or wire value has changed. Implementing it changes a persisted format and journal semantics, so CLAUDE.md requires the owner's explicit approval first. Written 7 October 2026 by a first-party agent; not independently reviewed.
+**Status (7 October 2026): stage 1 implemented with the owner's approval.**
+- **What shipped:** the host reads sealed segments, and `OperationJournal.Compact()` exists. No shipped code calls `Compact()`.
+- **Downgrade control:** see §6.
+- **Review:** a fresh-context agent reviewed it (not external sign-off). Its findings F1–F7 are addressed in §4–§6.
+- **Not changed:** protocol v1 wire values and the v1 live-record format.
 
 ## 1. Problem
 
@@ -30,7 +34,7 @@ operations-v1\
     seg-000001.jsonl         one line per compacted operation
 ```
 
-Each segment line holds the exact two v1 records joined (`{"intent":<SignedIntent>,"terminal":<SignedTerminal>}`), so the existing per-record HMACs keep authenticating them. The manifest is HMAC'd with the journal key over its canonical JSON, and it pins each segment's SHA-256 and record count. A segment is immutable once listed.
+Each segment line is `{"operationId":"…","record":"<base64 of the exact v1 file bytes>"}`, so the existing per-record HMACs keep authenticating each record unchanged. The manifest is HMAC'd with the journal key over its canonical JSON, and it pins each segment's SHA-256 and record count. A segment is immutable once listed.
 
 Only operations with a valid terminal record are compacted. Operations with only an intent (in flight, or interrupted, so `unknown`) stay as live files.
 
@@ -40,13 +44,13 @@ It runs under the existing `Journal` named mutex, so it is serialized with `Begi
 
 1. Select live files with a valid intent and terminal, ordered by operation ID, up to a batch size (for example 10,000).
 2. Write `seg-<n+1>.jsonl.tmp`, flush it to disk, then rename it to `seg-<n+1>.jsonl`.
-3. Write `MANIFEST.json.tmp` listing the new segment, flush, then atomically replace `MANIFEST.json` (`File.Replace` with a backup).
+3. Write `MANIFEST.json.tmp` listing the new segment, flush, then replace `MANIFEST.json` with `MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH)`. Step 2 also renames write-through, so the manifest is durable before any live record is deleted.
 4. Delete the compacted live files one by one.
 
 | Crash after step | State on restart | Reader result |
 |---|---|---|
-| 1 or during 2 | Orphan `.tmp` or an unlisted segment | Ignored. Live files still authoritative. The next compaction deletes the orphans |
-| 2 | Segment present but not in the manifest | Ignored, same as above |
+| 1 or during 2 | Orphan `.tmp` | Ignored. Live files are still authoritative. The next compaction deletes `.tmp` files |
+| 2 | Segment present but not in the manifest | With a manifest: ignored. Without one (the first compaction): every reader reports `unknown/JOURNAL_UNAVAILABLE` until the next compaction proves every record in that segment is still live and identical, then deletes it. Any other unexplained file stops compaction |
 | 3 | Operation in both the segment and a live file | Reader requires byte-identical records; on mismatch → `unknown/JOURNAL_UNAVAILABLE` |
 | During 4 | Some live files remain as duplicates | Same as above. The next compaction finishes the deletes |
 
@@ -54,7 +58,7 @@ It runs under the existing `Journal` named mutex, so it is serialized with `Begi
 
 `Begin` and `Status` look up an ID in the live file first, then in the segment index. The index is a sorted in-memory map built from the manifest-listed segments and verified against their SHA-256 on first use per process. Any of the following makes the operation `unknown/JOURNAL_UNAVAILABLE`, never "not found": a manifest MAC failure, a segment hash mismatch, a listed segment that is missing, or a duplicate ID with different bytes. If the journal is unreadable, `Begin` keeps refusing new deliveries, as `JOURNAL_UNAVAILABLE` does today.
 
-The quota changes from a file count to a total-records ceiling, for example 5,000,000. At 120 bytes per compacted record that is about 600 MB. A ceiling remains, but at a scale far beyond expected use.
+The quota becomes a total-records ceiling of 250,000. A sealed record measures about 780 bytes (base64 of the v1 file), so that is about 200 MB. Each host process loads and hashes every segment on first use. **Before compaction is enabled, an indexed reader must replace the full load**, and the ceiling must be re-measured. A missing manifest with sealed files present is also `unknown`, never "not found".
 
 ## 6. Downgrade hazard (needs an owner decision)
 
@@ -67,7 +71,13 @@ A v1 host that sees no live file for a compacted ID treats the ID as new. **Down
 - **C.** Leave a 0-byte tombstone file per compacted ID.
   - This defeats the purpose: the file count stays.
 
-Recommendation: **B**, with A as defense in depth.
+Recommendation: **B**, implemented in a stronger form. The interim host *reads* segments rather than refusing to run, so a rollback to it stays correct. This release is that interim host, and it never compacts.
+
+Still required before a release enables compaction:
+- every install must already run this release or later
+- option A should also be added to the installer
+
+Nothing in the code can enforce that a host older than this release is never reinstalled.
 
 ## 7. Qualification plan (before promotion)
 

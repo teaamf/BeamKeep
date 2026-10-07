@@ -213,3 +213,22 @@ No approval-gated step was taken: no installer run, no browser registration, no 
 - **Third-party notices draft:** [THIRD_PARTY_NOTICES.md](production/THIRD_PARTY_NOTICES.md) is generated from the SBOM. License review is still human. The repository has no license of its own yet.
 
 Checked: build with zero warnings; 43 core, 174 Windows and 45 extension checks; ledger; release smoke; UIA audit in both modes. The 7 October package and installer (`f96d1b3c…`) predate the scroll-area naming fix. Repackaging was not repeated.
+
+## Journal compaction stage 1 - 2026-10-07 (owner-approved)
+
+Implemented [JOURNAL_COMPACTION_DESIGN.md](production/JOURNAL_COMPACTION_DESIGN.md) stage 1:
+- `OperationJournal.Begin` and `Status` read HMAC-pinned sealed segments.
+- An internal `Compact()` exists, and no shipped code calls it. This is the downgrade control: this release reads segments, and a later release can enable compaction.
+- Error codes, the v1 live-record format and protocol v1 are unchanged. With no `segments` folder, behavior is identical to before.
+
+Independent review (fresh-context agent, two passes) found and verified fixes for:
+- a missing manifest re-opening replay (High against D5)
+- cleanup deleting listed or unexplained segments
+- case-sensitive name matching
+- non-durable renames, now `MoveFileEx` write-through with the `\?\` form
+- an unrealistic ceiling, now 250,000, with an indexed reader required before enabling
+- weak oracles, now mutation-tested: M6–M12 are all caught
+
+Checked: 43 core, 197 Windows (+23 compaction checks, ledger row D7) and 45 extension checks; ledger 152 cited checks; release smoke; build with zero warnings.
+
+Not run: real process-kill or power-loss compaction, cross-process `Compact` vs `Begin` races, performance at the ceiling, and installer downgrade refusal (option A).
