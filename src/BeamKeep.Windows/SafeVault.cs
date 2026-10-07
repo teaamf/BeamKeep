@@ -21,6 +21,10 @@ public static class SafeVault
     private const int ErrorFileNotFound = 2, ErrorPathNotFound = 3, ErrorAccessDenied = 5, ErrorSharingViolation = 32,
         ErrorLockViolation = 33, ErrorFileExists = 80, ErrorDiskFull = 112, ErrorAlreadyExists = 183;
 
+    // Test seam: runs after the folder chain is pinned and before any note is opened in it.
+    // Thread-local, so a hook set by one test never fires for a concurrent writer.
+    [ThreadStatic] internal static Action<string>? BeforeChildOpen;
+
     public static DestinationLocation Authorize(string destinationId, string rootPath, string folder)
     {
         using var chain = OpenChain(rootPath, folder, null, null);
@@ -60,7 +64,7 @@ public static class SafeVault
     {
         if (!ValidNoteFileName(noteFileName)) throw new BeamKeepException("UNSAFE_DESTINATION");
         using var chain = OpenChain(rootPath, folder, null, null);
-        using var handle = OpenExistingNote(Path.Combine(chain.DestinationPath, noteFileName), write: false);
+        using var handle = OpenExistingNote(chain, noteFileName, write: false);
         using var stream = new FileStream(handle, FileAccess.Read);
         byte[] prior = ReadEditableNote(stream);
         try { return new(destinationId, Path.GetFullPath(rootPath), folder, chain.RootIdentity, chain.DestinationIdentity, noteFileName); }
@@ -79,7 +83,7 @@ public static class SafeVault
         try
         {
             using var chain = OpenChain(location.RootPath, location.Folder, location.RootIdentity, location.FolderIdentity);
-            using var handle = OpenExistingNote(Path.Combine(chain.DestinationPath, location.NoteFileName!), write: true);
+            using var handle = OpenExistingNote(chain, location.NoteFileName!, write: true);
             using var stream = new FileStream(handle, FileAccess.ReadWrite);
             prior = ReadEditableNote(stream);
             var utf8 = new UTF8Encoding(false, true);
@@ -106,10 +110,10 @@ public static class SafeVault
         finally { Array.Clear(prior); Array.Clear(addition); Array.Clear(actual); }
     }
 
-    private static SafeFileHandle OpenExistingNote(string file, bool write)
+    private static SafeFileHandle OpenExistingNote(DirectoryChain chain, string name, bool write)
     {
-        var handle = CreateFile(file, write ? GenericReadWrite : GenericRead, write ? ShareNone : ShareRead, IntPtr.Zero, OpenExisting, OpenReparsePoint, IntPtr.Zero);
-        if (handle.IsInvalid) { int code = Marshal.GetLastWin32Error(); handle.Dispose(); throw new BeamKeepException(Map(code)); }
+        var handle = OpenChild(chain, name, write ? GenericReadWrite : GenericRead, write ? ShareNone : ShareRead, OpenExisting, out int code, out _);
+        if (handle.IsInvalid) { handle.Dispose(); throw new BeamKeepException(Map(code)); }
         try
         {
             var info = Info(handle);
@@ -141,11 +145,9 @@ public static class SafeVault
         try
         {
             using var chain = OpenChain(location.RootPath, location.Folder, location.RootIdentity, location.FolderIdentity);
-            string file = Path.Combine(chain.DestinationPath, $"capture-{operationId:N}.md");
-            using var handle = CreateFile(file, GenericReadWrite, ShareRead, IntPtr.Zero, CreateNew, OpenReparsePoint, IntPtr.Zero);
+            using var handle = OpenChild(chain, $"capture-{operationId:N}.md", GenericReadWrite, ShareRead, CreateNew, out int error, out _);
             if (handle.IsInvalid)
             {
-                int error = Marshal.GetLastWin32Error();
                 return error is ErrorFileExists or ErrorAlreadyExists ? new(Unknown, "OPERATION_ALREADY_EXISTS") : new(Rejected, Map(error));
             }
             created = true;
@@ -175,11 +177,9 @@ public static class SafeVault
             var header = ManagedNoteFormat.Start(sourceKey);
             addition = ManagedNoteFormat.Block(operationId, content);
             using var chain = OpenChain(location.RootPath, location.Folder, location.RootIdentity, location.FolderIdentity);
-            string file = Path.Combine(chain.DestinationPath, $"source-v1-{sourceKey}.md");
-            using var handle = CreateFile(file, GenericReadWrite, ShareNone, IntPtr.Zero, OpenAlways, OpenReparsePoint, IntPtr.Zero);
-            int openError = Marshal.GetLastWin32Error();
+            using var handle = OpenChild(chain, $"source-v1-{sourceKey}.md", GenericReadWrite, ShareNone, OpenAlways, out int openError, out bool createdNew);
             if (handle.IsInvalid) return new(Rejected, Map(openError));
-            bool existed = openError == ErrorAlreadyExists;
+            bool existed = !createdNew;
             changed = !existed;
             var information = Info(handle);
             if (!IsOrdinaryFile(information))
@@ -266,6 +266,7 @@ public static class SafeVault
             chain.DestinationIdentity = Identity(destinationInfo);
             if (expectedFolderIdentity is not null && expectedFolderIdentity != chain.DestinationIdentity)
                 throw new BeamKeepException("DESTINATION_CHANGED");
+            BeforeChildOpen?.Invoke(chain.DestinationPath);
             return chain;
         }
         catch { chain.Dispose(); throw; }
@@ -333,8 +334,85 @@ public static class SafeVault
         public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
     }
 
-    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security,
+    // The executables do not declare longPathAware, and LongPathsEnabled is off by default,
+    // so a plain path fails beyond MAX_PATH. The prefix skips Win32 normalization, so only a
+    // drive-absolute path that normalization would leave unchanged may be opened.
+    private static SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security,
+        uint disposition, uint attributes, IntPtr template)
+    {
+        if (name.Length < 3 || !char.IsAsciiLetter(name[0]) || name[1] != ':' || name[2] != '\\' || name.Contains('/') ||
+            !string.Equals(Path.GetFullPath(name), name, StringComparison.Ordinal))
+            throw new BeamKeepException("UNSAFE_DESTINATION");
+        return CreateFileW(@"\\?\" + name, access, share, security, disposition, attributes, template);
+    }
+
+    // Notes are opened relative to the pinned destination handle, never by path: a folder
+    // moved or replaced by a junction after OpenChain cannot redirect the write. The handle
+    // follows the authorized folder identity wherever that folder now is.
+    private static SafeFileHandle OpenChild(DirectoryChain chain, string name, uint access, uint share, uint disposition,
+        out int error, out bool created)
+    {
+        if (name.Length is 0 or > 255 || InvalidComponent(name) || name.Contains('\\') || name.Contains('/') || name.Contains(':'))
+            throw new BeamKeepException("UNSAFE_DESTINATION");
+        uint ntDisposition = disposition switch
+        {
+            CreateNew => NtFileCreate, OpenExisting => NtFileOpen, OpenAlways => NtFileOpenIf,
+            _ => throw new BeamKeepException("UNSAFE_DESTINATION")
+        };
+        var directory = chain.Handles[^1];
+        bool referenced = false;
+        IntPtr buffer = Marshal.StringToHGlobalUni(name), objectName = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>());
+        try
+        {
+            directory.DangerousAddRef(ref referenced);
+            ushort bytes = (ushort)(name.Length * 2);
+            Marshal.StructureToPtr(new UnicodeString { Length = bytes, MaximumLength = bytes, Buffer = buffer }, objectName, false);
+            var attributes = new ObjectAttributes
+            {
+                Length = Marshal.SizeOf<ObjectAttributes>(), RootDirectory = directory.DangerousGetHandle(),
+                ObjectName = objectName, Attributes = ObjectCaseInsensitive
+            };
+            int status = NtCreateFile(out var handle, access | Synchronize | FileReadAttributes, ref attributes, out var io, IntPtr.Zero,
+                FileAttributeNormal, share, ntDisposition, NonDirectoryFile | SynchronousIoNonAlert | OpenReparsePoint, IntPtr.Zero, 0);
+            error = status < 0 ? RtlNtStatusToDosError(status) : 0;
+            created = status >= 0 && io.Information == (IntPtr)NtFileCreated;
+            return handle;
+        }
+        finally
+        {
+            if (referenced) directory.DangerousRelease();
+            Marshal.FreeHGlobal(objectName); Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    private const uint Synchronize = 0x00100000, FileAttributeNormal = 0x80, ObjectCaseInsensitive = 0x40;
+    private const uint NtFileOpen = 1, NtFileCreate = 2, NtFileOpenIf = 3, NtFileCreated = 2;
+    private const uint NonDirectoryFile = 0x40, SynchronousIoNonAlert = 0x20;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UnicodeString { public ushort Length, MaximumLength; public IntPtr Buffer; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ObjectAttributes
+    {
+        public int Length;
+        public IntPtr RootDirectory, ObjectName;
+        public uint Attributes;
+        public IntPtr SecurityDescriptor, SecurityQualityOfService;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoStatusBlock { public IntPtr Status, Information; }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtCreateFile(out SafeFileHandle handle, uint access, ref ObjectAttributes attributes, out IoStatusBlock status,
+        IntPtr allocationSize, uint fileAttributes, uint share, uint disposition, uint options, IntPtr extendedAttributes, uint extendedAttributesLength);
+
+    [DllImport("ntdll.dll")]
+    private static extern int RtlNtStatusToDosError(int status);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security,
         uint disposition, uint attributes, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

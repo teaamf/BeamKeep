@@ -6,8 +6,17 @@ using static BeamKeep.Core.ProtocolStatus;
 
 namespace BeamKeep.Windows;
 
-public sealed class NativeSession(ConfigurationStore configurationStore)
+public sealed class NativeSession
 {
+    private readonly ConfigurationStore configurationStore;
+    private readonly Func<DestinationProfile, DestinationLocation, CapturePayload, string, LocalWriteResult> deliver;
+
+    public NativeSession(ConfigurationStore configurationStore) : this(configurationStore, LocalMarkdownAdapter.Deliver) { }
+
+    // Tests inject adapter faults here; production always uses the Markdown adapter.
+    internal NativeSession(ConfigurationStore configurationStore, Func<DestinationProfile, DestinationLocation, CapturePayload, string, LocalWriteResult> deliver) =>
+        (this.configurationStore, this.deliver) = (configurationStore, deliver);
+
     public const int MaximumRequestBytes = 524_288;
     // Covers every valid 100-destination configuration, including JSON-escaped Unicode.
     // Below the browser's 1 MiB native-host response limit.
@@ -119,14 +128,16 @@ public sealed class NativeSession(ConfigurationStore configurationStore)
             if (delivery.Previous is { } previous) { replay = true; return (previous, replay); }
             enteredAdapter = true;
             LocalWriteResult result;
-            try { result = LocalMarkdownAdapter.Deliver(destination, location, capture, configurationStore.DataDirectory); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or BeamKeepException)
-            { result = new(Unknown, "DELIVERY_INTERRUPTED"); }
+            // Any adapter exception, listed or not, leaves the write state unknown.
+            try { result = deliver(destination, location, capture, configurationStore.DataDirectory); }
+            catch (Exception) { result = new(Unknown, "DELIVERY_INTERRUPTED"); }
             return (delivery.Complete(result), false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         { return (new(enteredAdapter ? Unknown : Rejected, "JOURNAL_UNAVAILABLE"), replay); }
         catch (BeamKeepException ex) { return (new(enteredAdapter ? Unknown : Rejected, ex.Code), replay); }
+        // An unlisted journal exception may follow a durable intent, so it is never a known rejection.
+        catch (Exception) { return (new(Unknown, "JOURNAL_UNAVAILABLE"), replay); }
     }
 
     private static async Task WriteAsync(Stream stream, NativeResponse response, CancellationToken cancellationToken)

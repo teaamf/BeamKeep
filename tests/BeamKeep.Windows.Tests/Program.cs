@@ -98,6 +98,24 @@ foreach (var folder in new[] { "..", "../outside", "C:\\outside", "Research:stre
     try { SafeVault.Authorize("bad", vault, folder); } catch (BeamKeepException) { refused = true; }
     Check(refused, "unsafe configured folder rejected: " + folder);
 }
+// The shipped executables do not declare longPathAware, so every folder and note
+// path here exceeds MAX_PATH wherever the suite runs from.
+var deepFolder = "Deep";
+while (Path.Combine(vault, deepFolder).Length <= 300) deepFolder = Path.Combine(deepFolder, "nested-research-folder");
+Directory.CreateDirectory(Path.Combine(vault, deepFolder));
+var deepLocation = SafeVault.Authorize("deep", vault, deepFolder);
+Check(deepLocation.FolderIdentity.Length > 0, "folder beyond MAX_PATH authorizes");
+var deepCreate = Guid.NewGuid();
+Check(SafeVault.Create(deepLocation, deepCreate, [1, 2, 3]).Status == "confirmed" &&
+    File.ReadAllBytes(Path.Combine(vault, deepFolder, $"capture-{deepCreate:N}.md")).SequenceEqual(new byte[] { 1, 2, 3 }), "new note beyond MAX_PATH confirmed with exact bytes");
+var deepSourceKey = SourceIdentity.FromUrl("https://example.com/deep").Key;
+Check(SafeVault.Append(deepLocation, deepSourceKey, Guid.NewGuid(), Encoding.UTF8.GetBytes("> Deep\n")).Status == "confirmed" &&
+    ManagedNoteFormat.Inspect(File.ReadAllBytes(Path.Combine(vault, deepFolder, $"source-v1-{deepSourceKey}.md")), deepSourceKey).Count == 1, "managed source note beyond MAX_PATH confirmed");
+File.WriteAllText(Path.Combine(vault, deepFolder, "log.md"), "# Log\n");
+var deepExisting = SafeVault.AuthorizeExisting("deep-log", vault, deepFolder, "log.md");
+Directory.CreateDirectory(Path.Combine(testRoot, "deep-state"));
+Check(SafeVault.AppendExisting(deepExisting, Guid.NewGuid(), Encoding.UTF8.GetBytes("> Deep\n"), Path.Combine(testRoot, "deep-state")).Status == "confirmed" &&
+    File.ReadAllText(Path.Combine(vault, deepFolder, "log.md")) == "# Log\n\n> Deep\n", "existing note beyond MAX_PATH appended");
 async Task<NativeResponse> Framed(string json)
 {
     var bytes = Encoding.UTF8.GetBytes(json);
@@ -236,6 +254,25 @@ Check(new NativeSession(markdownStore).Handle(new(1, Guid.NewGuid(), "capture", 
     "destination-neutral Markdown adapter delivers a real note");
 Check(LocalMarkdownAdapter.Deliver(new("research", "Unsupported", "remote"), location, capture).ErrorCode == "UNSUPPORTED_ADAPTER",
     "unregistered adapter cannot silently use a local destination");
+int faultCalls = 0;
+var faultSession = new NativeSession(markdownStore, (_, _, _, _) => { faultCalls++; throw new InvalidOperationException("Injected adapter fault."); });
+var faultCapture = capture with { OperationId = Guid.NewGuid() };
+var faultResponse = faultSession.Handle(new(1, Guid.NewGuid(), "capture", faultCapture));
+Check(faultResponse is { Status: "unknown", ErrorCode: "DELIVERY_INTERRUPTED" } && faultCalls == 1, "unexpected adapter exception reports unknown instead of ending the host");
+Check(faultSession.Handle(new(1, Guid.NewGuid(), "status", OperationId: faultCapture.OperationId)) is { Status: "unknown", ErrorCode: "DELIVERY_INTERRUPTED" },
+    "unexpected adapter exception is journaled as unknown");
+Check(faultSession.Handle(new(1, Guid.NewGuid(), "capture", faultCapture)).Status == "unknown" && faultCalls == 1, "unexpected adapter exception is never retried");
+var faultFrame = JsonSerializer.SerializeToUtf8Bytes(new NativeRequest(1, Guid.NewGuid(), "capture", capture with { OperationId = Guid.NewGuid() }), ConfigurationStore.JsonOptions);
+using (var input = new MemoryStream())
+using (var output = new MemoryStream())
+{
+    byte[] prefix = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(prefix, (uint)faultFrame.Length);
+    input.Write(prefix); input.Write(faultFrame); input.Position = 0;
+    await faultSession.RunAsync(input, output);
+    var framed = output.ToArray();
+    Check(framed.Length > 4 && JsonSerializer.Deserialize<NativeResponse>(framed.AsSpan(4), ConfigurationStore.JsonOptions)!.Status == "unknown",
+        "native session answers an unexpected adapter exception with a framed unknown response");
+}
 
 // Valid maximum-length Unicode labels/IDs exceed the former 64 KiB response cap.
 var largeStore = new ConfigurationStore(Path.Combine(testRoot, "large-chooser"));
@@ -502,15 +539,132 @@ using (var output = new LostResponseStream())
     try { await recoverySession.RunAsync(input, output); } catch (IOException) { lost = true; }
     Check(lost && recoverySession.Handle(new(1, Guid.NewGuid(), "status", OperationId: lostResponseCapture.OperationId)).Status == "confirmed", "native response transport loss retains verified local evidence");
 }
+// Win32 strips a trailing dot, so "dotted." is guarded as "dotted"; the journal must not
+// then open a literal "dotted." directory that the guard never checked.
+var dottedData = Path.Combine(testRoot, "dotted");
+Directory.CreateDirectory(dottedData);
+Directory.CreateDirectory(@"\\?\" + dottedData + @".\operations-v1");
+try { using var dottedDelivery = new OperationJournal(dottedData + ".").Begin(capture with { OperationId = Guid.NewGuid() }, configuration.Routing.Destinations[0], 1); }
+catch (Exception ex) when (ex is BeamKeepException or IOException or UnauthorizedAccessException) { }
+Check(!Directory.EnumerateFileSystemEntries(@"\\?\" + dottedData + @".\operations-v1").Any(), "journal never writes through a non-canonical data directory");
+// Invariant I6: the native side has no network client. A new reference must be reviewed.
+var networkReferences = new[] { typeof(SafeVault).Assembly, typeof(CapturePolicy).Assembly }
+    .SelectMany(a => a.GetReferencedAssemblies()).Select(r => r.Name!)
+    .Where(n => n.StartsWith("System.Net", StringComparison.Ordinal) && n is not "System.Net.Primitives").ToArray();
+Check(networkReferences.Length == 0, "native assemblies reference no network client (" + string.Join(",", networkReferences) + ")");
+bool MakeJunction(string link, string target)
+{
+    using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", "mklink", "/J", link, target }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+    process.StandardOutput.ReadToEnd(); process.WaitForExit();
+    return process.ExitCode == 0;
+}
+// Deterministic swap in the window between pinning the folder chain and opening the note:
+// the authorized folder moves away and a junction to an outside folder takes its name.
+var pinVault = Path.Combine(testRoot, "pin-vault"); var pinFolder = Path.Combine(pinVault, "Notes"); var pinMoved = pinFolder + "-moved";
+var pinOutside = Path.Combine(testRoot, "pin-outside");
+Directory.CreateDirectory(pinFolder); Directory.CreateDirectory(pinOutside);
+File.WriteAllText(Path.Combine(pinFolder, "log.md"), "# Log\n"); File.WriteAllText(Path.Combine(pinOutside, "log.md"), "# Outside\n");
+var pinLocation = SafeVault.Authorize("pin", pinVault, "Notes");
+var pinExisting = SafeVault.AuthorizeExisting("pin-log", pinVault, "Notes", "log.md");
+Directory.CreateDirectory(Path.Combine(testRoot, "pin-state"));
+LocalWriteResult SwapBeforeOpen(Func<LocalWriteResult> write)
+{
+    bool swapped = false;
+    SafeVault.BeforeChildOpen = path =>
+    {
+        if (path != pinFolder) return;
+        SafeVault.BeforeChildOpen = null;
+        Directory.Move(pinFolder, pinMoved);
+        swapped = MakeJunction(pinFolder, pinOutside);
+    };
+    try { return write(); }
+    finally
+    {
+        SafeVault.BeforeChildOpen = null;
+        if (Directory.Exists(pinMoved)) { if (Directory.Exists(pinFolder)) Directory.Delete(pinFolder); Directory.Move(pinMoved, pinFolder); }
+        if (!swapped) throw new Exception("Pinned-folder swap setup failed");
+    }
+}
+var pinCreate = Guid.NewGuid();
+var pinSourceKey = SourceIdentity.FromUrl("https://example.com/pinned").Key;
+var pinResults = new[]
+{
+    SwapBeforeOpen(() => SafeVault.Create(pinLocation, pinCreate, [9])),
+    SwapBeforeOpen(() => SafeVault.Append(pinLocation, pinSourceKey, Guid.NewGuid(), Encoding.UTF8.GetBytes("> Pinned\n"))),
+    SwapBeforeOpen(() => SafeVault.AppendExisting(pinExisting, Guid.NewGuid(), Encoding.UTF8.GetBytes("> Pinned\n"), Path.Combine(testRoot, "pin-state"))),
+};
+Check(Directory.GetFileSystemEntries(pinOutside).Length == 1 && File.ReadAllText(Path.Combine(pinOutside, "log.md")) == "# Outside\n",
+    "folder swapped for a junction after pinning never redirects a write outside");
+Check(pinResults.All(r => r.Status is "confirmed" or "rejected") &&
+    (pinResults[0].Status != "confirmed" || File.Exists(Path.Combine(pinFolder, $"capture-{pinCreate:N}.md"))) &&
+    (pinResults[1].Status != "confirmed" || File.Exists(Path.Combine(pinFolder, $"source-v1-{pinSourceKey}.md"))) &&
+    (pinResults[2].Status != "confirmed" || File.ReadAllText(Path.Combine(pinFolder, "log.md")) == "# Log\n\n> Pinned\n"),
+    "write after a pinned-folder swap lands only in the authorized folder");
+Check(pinResults.All(r => r.Status == "confirmed"), "every write mode follows the pinned folder identity after a swap");
+// Namespace replacement: the authorized folder is repeatedly moved away and replaced by a
+// junction to an outside folder or by a new folder while create-new writes run.
+var raceVault = Path.Combine(testRoot, "race-vault");
+var raceFolder = Path.Combine(raceVault, "Swap");
+var raceMoved = raceFolder + "-moved";
+var raceOutside = Path.Combine(testRoot, "race-outside");
+Directory.CreateDirectory(raceFolder); Directory.CreateDirectory(raceOutside);
+var raceLocation = SafeVault.Authorize("race", raceVault, "Swap");
+var raceResults = new System.Collections.Concurrent.ConcurrentBag<(Guid Id, LocalWriteResult Result)>();
+using var raceStop = new CancellationTokenSource();
+var raceWriter = Task.Run(() =>
+{
+    while (!raceStop.IsCancellationRequested) { var id = Guid.NewGuid(); raceResults.Add((id, SafeVault.Create(raceLocation, id, [7]))); }
+});
+bool Retry(Action action)
+{
+    for (int attempt = 0; attempt < 400; attempt++)
+    {
+        try { action(); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(5); }
+    }
+    return false;
+}
+// Swap until each kind has happened enough times; only an exhausted time budget fails.
+int junctionSwaps = 0, folderSwaps = 0, swapAttempts = 0; bool decoyLeak = false, restored = true;
+var raceBudget = System.Diagnostics.Stopwatch.StartNew();
+while (restored && (junctionSwaps < 3 || folderSwaps < 3) && raceBudget.Elapsed < TimeSpan.FromSeconds(30))
+{
+    swapAttempts++;
+    try { Directory.Move(raceFolder, raceMoved); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(1); continue; }
+    if (junctionSwaps <= folderSwaps) { if (MakeJunction(raceFolder, raceOutside)) junctionSwaps++; }
+    else { Directory.CreateDirectory(raceFolder); folderSwaps++; }
+    Thread.Sleep(3);
+    if (Directory.Exists(raceFolder))
+    {
+        bool isJunction = (File.GetAttributes(raceFolder) & FileAttributes.ReparsePoint) != 0;
+        if (!isJunction && Directory.EnumerateFileSystemEntries(raceFolder).Any()) decoyLeak = true;
+        restored = Retry(() => Directory.Delete(raceFolder));
+    }
+    restored = restored && Retry(() => Directory.Move(raceMoved, raceFolder));
+}
+raceStop.Cancel(); await raceWriter;
+Check(restored && junctionSwaps >= 3 && folderSwaps >= 3 && raceResults.Any(x => x.Result.Status == "confirmed"), "namespace replacement campaign ran junction and folder swaps during writes");
+var raceConfirmed = raceResults.Where(x => x.Result.Status == "confirmed").Select(x => $"capture-{x.Id:N}.md").ToHashSet();
+var raceFiles = Directory.GetFiles(raceFolder).Select(Path.GetFileName).ToHashSet();
+Check(!Directory.EnumerateFileSystemEntries(raceOutside).Any() && !decoyLeak, "namespace replacement never writes outside the authorized folder");
+Check(raceFiles.SetEquals(raceConfirmed) && raceFiles.All(f => File.ReadAllBytes(Path.Combine(raceFolder, f!)).SequenceEqual(new byte[] { 7 })),
+    "namespace replacement confirms exactly the notes present in the authorized folder");
+Check(raceResults.All(x => x.Result.Status is "confirmed" or "rejected"), "namespace replacement yields only confirmed or known-rejected create outcomes");
+Console.WriteLine($"INFO namespace campaign: {raceResults.Count} writes, {raceConfirmed.Count} confirmed, {swapAttempts} swap attempts, {junctionSwaps} junction and {folderSwaps} folder swaps");
 ContractChecks.Run(Check, testRoot);
 Console.WriteLine($"{count} Windows integration checks passed. Artifacts retained in the test output directory.");
 
 
 internal static class TestNative
 {
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    // Fixture paths can exceed MAX_PATH in deep checkouts; this process is not longPathAware.
+    internal static bool CreateHardLink(string path, string existing, IntPtr security) =>
+        CreateHardLinkW(@"\\?\" + Path.GetFullPath(path), @"\\?\" + Path.GetFullPath(existing), security);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    internal static extern bool CreateHardLink(string path, string existing, IntPtr security);
+    private static extern bool CreateHardLinkW(string path, string existing, IntPtr security);
 }
 
 internal sealed class LostResponseStream : MemoryStream

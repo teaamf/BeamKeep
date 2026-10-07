@@ -127,16 +127,26 @@ This session's refactor (Part A) and gap integration (Part B) are recorded in [R
 
 Follow-up the same day: the work is committed on branch `workflow-handoff-2026-10-06` (`df61b75` baseline, `e872fa5` refactor, `bc78598` records). An independent review found **no regression**, so the refactor is ACCEPTED_FOR_STATED_SCOPE. PowerShell 7.5.11 is in `.tools\pwsh`, and the full `test.ps1` passes under it, including the release-promotion smoke. Details: [plan follow-up](REFACTOR_PLAN_2026-10-06.md#follow-up-commits-independent-review-and-powershell-7-6-october-2026).
 
+**Second session, same day:** [HARDENING_PLAN_2026-10-06.md](HARDENING_PLAN_2026-10-06.md). Changes:
+- Long-path writes work.
+- F5 is fixed.
+- A pre-existing junction TOCTOU in note opening is closed with handle-relative `NtCreateFile`.
+- Non-canonical data directories are rejected.
+- Static no-egress checks and a namespace-replacement campaign were added.
+
+Results: 43 core, 174 Windows and 45 extension checks pass. The changes are uncommitted, in worktree `inspiring-moore-3f386b`, with status READY_FOR_REQUIRED_REVIEW.
+
 Next ready work, in order:
 
+0. **Owner decision:** commit the second-session work, then merge it with `workflow-handoff-2026-10-06`.
 1. **Package the refactored source.** Run `.tools\pwsh\pwsh.exe -File package.ps1`, then `scripts\verify-package.ps1`, `scripts\smoke-native-host.ps1` and `scripts\verify-release.ps1 -Stage alpha`. This needs the owner's approval: the session's permission policy refused it. The previous candidate is archived under `artifacts/ui-review-2026-10-05/candidate/`.
-2. **Fix review finding F5.** An unexpected exception type after delivery starts crashes the host instead of returning `unknown`. Add a characterization test first.
+2. ~~Fix review finding F5.~~ Done in the second session. Still open: journal and reservation files are opened by path inside `%LOCALAPPDATA%\BeamKeep`, which is outside the same-user threat model. A runtime egress observation and a machine with `LongPathsEnabled=0` are also unchecked.
 3. **Product milestone (unchanged):** [Private Beta Candidate qualification](production/PRIVATE_BETA_CANDIDATE.md). Ledger rows marked Partial or Open name the evidence still missing.
 
 ## 10. Resume procedure
 
 1. Read this file, then the latest dated entry in [STATUS.md](STATUS.md) and the plan's results section.
 2. Check reality: `git status`, and confirm `.tools\dotnet\dotnet.exe --version` reports 10.0.401 and `node --version` reports v24.16.0.
-3. Fastest smoke: `.\build.ps1`, then `.tools\pwsh\pwsh.exe -File test.ps1` (or `.\test.ps1` under any PowerShell 7). Under Windows PowerShell 5.1 every application suite and the ledger check run, and only the final PS 7 release smoke stops. Expect 43, 157 and 42 checks.
+3. Fastest smoke: `.\build.ps1`, then `.tools\pwsh\pwsh.exe -File test.ps1` (or `.\test.ps1` under any PowerShell 7). Under Windows PowerShell 5.1 every application suite and the ledger check run, and only the final PS 7 release smoke stops. Expect 43, 174 and 45 checks with the second-session changes. Expect 43, 157 and 42 at `94e0745`. Restore with `-r win-x64 --locked-mode` only: a plain `dotnet build` rewrites the lock files and breaks `build.ps1`.
 4. Do not delete `%LOCALAPPDATA%\BeamKeep\operations-v1` or `append-operations`. They hold replay protection.
 5. Start new work only after the smoke run matches the recorded counts.
