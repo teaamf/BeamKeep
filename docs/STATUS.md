@@ -192,3 +192,12 @@ Packaging follow-up (2026-10-07, owner-approved; commit `749b71a`):
 - The packaged `BeamKeep.Host.exe` also lacks `longPathAware`, as expected. Long-path writes depend on the `\?\` change, which the suite checks in a non-aware process.
 
 Not run: installer execution, browser registration, signing and publishing.
+
+SBOM (2026-10-07): new `scripts/write-sbom.ps1` (PowerShell 7) re-verifies the package and writes CycloneDX 1.5 `artifacts\production\sbom.cdx.json` from the built files. Contents:
+- the shipped .NET and Windows Desktop runtimes 10.0.12 (MIT)
+- the NSIS 3.12 installer stub (Zlib, mixed-license note)
+- 3 build-only npm packages (the extension bundle imports no npm code)
+- all 416 package files with SHA-256
+- the installer hash
+
+This is inventory only. The `sbom-and-dependencies` cases `third-party-notices`, `license-review` and `vulnerability-review` still need a human reviewer, and transitive build-tool packages are not listed.
