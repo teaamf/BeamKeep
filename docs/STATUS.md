@@ -201,3 +201,15 @@ SBOM (2026-10-07): new `scripts/write-sbom.ps1` (PowerShell 7) re-verifies the p
 - the installer hash
 
 This is inventory only. The `sbom-and-dependencies` cases `third-party-notices`, `license-review` and `vulnerability-review` still need a human reviewer, and transitive build-tool packages are not listed.
+
+## Release-evidence groundwork - 2026-10-07
+
+No approval-gated step was taken: no installer run, no browser registration, no journal code change, no merge. Added:
+- **Accessibility (automated part of `uia-names-and-states`):** new `scripts/check-uia-names.ps1` opens the real settings UI through `tools/BeamKeep.UiReview` against its synthetic store and visits all 5 pages. It fails on unnamed interactive controls or enabled controls without keyboard reach.
+  - Finding, fixed in `SettingsWindow.Render`: the page scroll area was an unnamed tab stop, announced only as "pane". It is now named after the current page.
+  - The first oracle draft flagged the standard WPF scrollbar parts. They are now excluded with a stated reason.
+  - Result: 62 (configured) and 56 (empty) interactive controls pass, with no warnings. Narrator wording, focus order, contrast and DPI remain manual.
+- **Journal compaction design (K17):** [JOURNAL_COMPACTION_DESIGN.md](production/JOURNAL_COMPACTION_DESIGN.md) proposes sealed, HMAC-pinned segments that keep every operation ID, gives a crash-point table, flags a downgrade hazard that needs an owner decision, and includes a qualification plan. No code changed.
+- **Third-party notices draft:** [THIRD_PARTY_NOTICES.md](production/THIRD_PARTY_NOTICES.md) is generated from the SBOM. License review is still human. The repository has no license of its own yet.
+
+Checked: build with zero warnings; 43 core, 174 Windows and 45 extension checks; ledger; release smoke; UIA audit in both modes. The 7 October package and installer (`f96d1b3c…`) predate the scroll-area naming fix. Repackaging was not repeated.

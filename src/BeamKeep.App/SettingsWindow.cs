@@ -68,6 +68,8 @@ public sealed partial class SettingsWindow : Window
     void Render()
     {
         content.Children.Clear();
+        // The scroll area is a tab stop; name it after the page so it is not announced as "pane".
+        AutomationProperties.SetName(pageScroll, AutomationProperties.GetName(navigation[page]));
         undoButton.IsEnabled = editor.CanSave && editor.UndoCount > 0;
         foreach (var (id, button) in navigation)
         {
