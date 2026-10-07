@@ -183,3 +183,12 @@ Findings and fixes. Each has a check that failed before its fix.
 Checked: 43 core, 174 Windows (157 + 17) and 45 extension (42 + 3) checks pass. The ledger check passes (132 cited checks). The PowerShell 7 release-promotion smoke passes 2/2. Host and app builds have zero warnings. The Windows suite passed in 3 consecutive runs. A fresh-context review found no regression; its findings were fixed, or accepted where noted in the plan.
 
 Not run: a machine with LongPathsEnabled=0, the settings app on long paths, packaging, the installer and release gates (owner approval), stable browsers, runtime egress observation, physical fault injection. Journal and reservation files are still opened by path under `%LOCALAPPDATA%\BeamKeep`.
+
+Packaging follow-up (2026-10-07, owner-approved; commit `749b71a`):
+- `package.ps1` under PowerShell 7.5.11 built the self-contained package (416 files, checksums verified) and the unsigned installer `artifacts\release\BeamKeep-Setup.exe`: 62,079,640 bytes, SHA-256 `f96d1b3cff16aac2d4cdc35fafae35080e3ab82d3f2aefb72078abfc689df431`, Authenticode NotSigned.
+- `verify-package.ps1` passed.
+- `smoke-native-host.ps1` passed: handshake with clean stdout, unapproved-origin refusal, and clean exit on a truncated request.
+- `verify-release.ps1 -Stage alpha`: **alpha pass**. private-beta is unqualified; rc and production fail on missing reviewed evidence and signing.
+- The packaged `BeamKeep.Host.exe` also lacks `longPathAware`, as expected. Long-path writes depend on the `\?\` change, which the suite checks in a non-aware process.
+
+Not run: installer execution, browser registration, signing and publishing.

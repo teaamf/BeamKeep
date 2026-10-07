@@ -138,8 +138,8 @@ Results: 43 core, 174 Windows and 45 extension checks pass. The changes are unco
 
 Next ready work, in order:
 
-0. **Owner decision:** commit the second-session work, then merge it with `workflow-handoff-2026-10-06`.
-1. **Package the refactored source.** Run `.tools\pwsh\pwsh.exe -File package.ps1`, then `scripts\verify-package.ps1`, `scripts\smoke-native-host.ps1` and `scripts\verify-release.ps1 -Stage alpha`. This needs the owner's approval: the session's permission policy refused it. The previous candidate is archived under `artifacts/ui-review-2026-10-05/candidate/`.
+0. **Owner decision:** merge `claude/inspiring-moore-3f386b` (commit `749b71a` and its record commit) with `workflow-handoff-2026-10-06`.
+1. ~~Package the refactored source.~~ Done on 7 October from `749b71a`: alpha gate passes, unsigned installer `f96d1b3c…f431`. See STATUS. Remaining release work needs real browsers, an installer lifecycle run, signing and reviewed evidence. **Original step:** Run `.tools\pwsh\pwsh.exe -File package.ps1`, then `scripts\verify-package.ps1`, `scripts\smoke-native-host.ps1` and `scripts\verify-release.ps1 -Stage alpha`. This needs the owner's approval: the session's permission policy refused it. The previous candidate is archived under `artifacts/ui-review-2026-10-05/candidate/`.
 2. ~~Fix review finding F5.~~ Done in the second session. Still open: journal and reservation files are opened by path inside `%LOCALAPPDATA%\BeamKeep`, which is outside the same-user threat model. A runtime egress observation and a machine with `LongPathsEnabled=0` are also unchecked.
 3. **Product milestone (unchanged):** [Private Beta Candidate qualification](production/PRIVATE_BETA_CANDIDATE.md). Ledger rows marked Partial or Open name the evidence still missing.
 
