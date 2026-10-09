@@ -14,6 +14,8 @@ Records and legacy `append-operations` reservations must be retained with the se
 
 The journal stops new delivery at 50,000 operations instead of growing without limit. There is no safe automatic expiry/cleanup in this alpha: removing records could permit a repeat append after a user edits the note. Contact the maintainer before reaching this bound; do not delete recovery records to bypass it.
 
+Setup stops with exit code 14, and changes nothing, when `operations-v1\segments\MANIFEST.json` exists but is not a sealed journal this version reads (journal v2). That happens when a newer BeamKeep wrote it, or when it is damaged. Install the newer version. Do not delete or edit the history to get past this check: an older host that cannot see sealed records would treat them as new operations. Installers built before this check (the 7 October alpha builds and earlier) do not have it, so do not reinstall them over a newer BeamKeep.
+
 Windows process termination and lost native responses are tested. This is not physical power-loss, disk-full, active Obsidian editor or sync-provider qualification. Append modes remain experimental in those environments; new-note creation remains the initial promotion path. See [the actual wire contract](../SLICE_CONTRACT.md) and [release gates](RELEASE_GATES.md).
 
 Microsoft documents the [current-user DPAPI protection boundary](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata); it does not protect against malware running as that same user. Microsoft requires current [.NET servicing updates](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), including for the self-contained runtime shipped here.

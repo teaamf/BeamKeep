@@ -1,5 +1,7 @@
 # Third-party notices
 
+Build-tool record. The shipped-component inventory, reviewer gaps and draft notice text are in [production/THIRD_PARTY_NOTICES.md](production/THIRD_PARTY_NOTICES.md).
+
 | Component | Version | Source | Purpose | License record |
 | --- | --- | --- | --- | --- |
 | .NET SDK | 10.0.401 | Microsoft official SDK archive, SHA-512 pinned in bootstrap.ps1 | Build and publish the Windows app and native host | Microsoft .NET license files ship with the SDK and published runtime |

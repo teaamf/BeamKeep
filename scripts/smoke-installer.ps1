@@ -413,6 +413,96 @@ function Test-HostRegistrationConflict([string]$RegistryPath, [string]$ManifestV
 }
 Test-HostRegistrationConflict 'Software\Google\Chrome\NativeMessagingHosts\com.beamkeep.host' (Join-Path $testRoot 'com.beamkeep.host.json') 'same-path Chrome'
 Test-HostRegistrationConflict 'Software\Chromium\NativeMessagingHosts\com.beamkeep.host' 'C:\BeamKeep-smoke-foreign\com.beamkeep.host.json' 'Edge fallback'
+
+# Journal compaction design section 6, option A. A variant installer reads a fixture data folder under
+# artifacts, never the real %LOCALAPPDATA%\BeamKeep, so no replay history is touched.
+function Test-JournalVersionRefusal {
+    $fixtureId = [Guid]::NewGuid().ToString('N')
+    $dataFixture = Join-Path $parent ('BeamKeep-journal-data-' + $fixtureId)
+    $journalInstaller = Join-Path $parent ('BeamKeep-journal-check-' + $fixtureId + '.exe')
+    $segments = Join-Path $dataFixture 'operations-v1\segments'
+    $manifestFile = Join-Path $segments 'MANIFEST.json'
+    $compiler = Join-Path $repo '.tools\nsis\packages\nsis-tool\3.12.0\tools\Bin\makensis.exe'
+    $inputs = @('.cache\BeamKeep-uninstall-files.nsh', '.cache\BeamKeep-uninstall-file-list.json', '.cache\BeamKeep-install-directory-list.txt') | ForEach-Object { Join-Path $repo $_ }
+    if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'NSIS compiler is unavailable for the journal-version refusal test.' }
+    foreach ($nsisInput in $inputs) { if (!(Test-Path -LiteralPath $nsisInput -PathType Leaf)) { throw "Run package.ps1 first: missing $nsisInput" } }
+    if (![IO.Path]::GetFullPath($dataFixture).StartsWith([IO.Path]::GetFullPath((Join-Path $repo 'artifacts')) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Journal fixture escaped artifacts.' }
+    function Get-FixtureDigest {
+        return [string]::Join([Environment]::NewLine, @(Get-ChildItem -LiteralPath $dataFixture -Force -Recurse | Sort-Object FullName | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($dataFixture, $_.FullName)
+            if ($_.PSIsContainer) { $relative + ':<dir>' } else { $relative + ':' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+        }))
+    }
+    function Set-Manifest($Text) {
+        if (Test-Path -LiteralPath $manifestFile) { Remove-Item -LiteralPath $manifestFile -Recurse -Force }
+        if ($null -ne $Text) { [IO.File]::WriteAllText($manifestFile, $Text, [Text.UTF8Encoding]::new($false)) }
+    }
+    function Assert-Refused([string]$Label) {
+        $hiveBefore = Get-HiveSnapshot
+        $dataBefore = Get-FixtureDigest
+        $code = Invoke-SilentInstaller $journalInstaller @('/S', "/D=$testRoot") "Journal-version setup ($Label)"
+        if ($code -ne 14) { throw "Expected journal-version refusal exit code 14 for $Label, got $code." }
+        if (Test-Path -LiteralPath $testRoot) { throw "Setup created the install directory for $Label." }
+        if ((Get-HiveSnapshot) -cne $hiveBefore) { throw "Setup altered registry state for $Label." }
+        if ((Get-FixtureDigest) -cne $dataBefore) { throw "Setup altered the journal fixture for $Label." }
+    }
+    # Accepted journals reach the next preflight. A pre-existing ARP value stops setup there with
+    # exit code 10, so acceptance is observed without installing anything.
+    function Assert-Accepted([string]$Label) {
+        $arpPath = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\BeamKeep'
+        $valueName = 'BeamKeepSmokeJournalCheckStop'
+        $valueText = 'Stops setup after the journal-version check.'
+        $dataBefore = Get-FixtureDigest
+        Set-UserString $arpPath $valueName $valueText
+        try {
+            $code = Invoke-SilentInstaller $journalInstaller @('/S', "/D=$testRoot") "Journal-version setup ($Label)"
+            if ($code -ne 10) { throw "Expected $Label to pass the journal check and stop at the ARP preflight (exit code 10), got $code." }
+            if (Test-Path -LiteralPath $testRoot) { throw "Setup created the install directory for $Label." }
+        } finally {
+            Remove-UserStringIfExact $arpPath $valueName $valueText
+        }
+        if ((Get-FixtureDigest) -cne $dataBefore) { throw "Setup altered the journal fixture for $Label." }
+        if ((Get-HiveSnapshot) -cne $priorHive) { throw "The $Label journal test did not restore its registry fixture." }
+    }
+    New-Item -ItemType Directory -Path $segments -Force | Out-Null
+    try {
+        Push-Location $repo
+        try {
+            & $compiler "/DPRODUCT_PACKAGE=$package" "/DSOURCE_ROOT=$repo" "/DOUTPUT_FILE=$journalInstaller" "/DUNINSTALL_FILES=$($inputs[0])" "/DUNINSTALL_FILE_LIST=$($inputs[1])" "/DINSTALL_DIRECTORY_LIST=$($inputs[2])" "/DBEAMKEEP_DATA_DIRECTORY=$dataFixture" (Join-Path $repo 'installer\BeamKeep.nsi')
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $journalInstaller -PathType Leaf)) { throw 'Could not compile the journal-version regression installer.' }
+        } finally { Pop-Location }
+
+        Assert-Accepted 'empty segments folder'
+        [IO.File]::WriteAllText((Join-Path $segments 'seg-000001.jsonl'), "{}`n", [Text.UTF8Encoding]::new($false))
+        Assert-Accepted 'segment without manifest'
+        Set-Manifest '{"journalVersion":2,"segments":[{"name":"seg-000001.jsonl","records":1,"sha256":"00"}],"mac":"00"}'
+        Assert-Accepted 'journal v2 manifest'
+        Write-Output 'PASS setup accepts journals this version reads (none, unlisted segment, journal v2)'
+
+        foreach ($case in @(
+            @{ label = 'journal v3 manifest'; text = '{"journalVersion":3,"segments":[],"mac":"00"}' },
+            @{ label = 'journal v20 manifest'; text = '{"journalVersion":20,"segments":[],"mac":"00"}' },
+            @{ label = 'case-changed version key'; text = '{"JOURNALVERSION":2,"segments":[],"mac":"00"}' },
+            @{ label = 'reformatted manifest'; text = '{ "journalVersion": 2, "segments": [] }' },
+            @{ label = 'truncated manifest'; text = '{"journalVersion":2' },
+            @{ label = 'empty manifest'; text = '' }
+        )) {
+            Set-Manifest $case.text
+            Assert-Refused $case.label
+        }
+        Set-Manifest '{"journalVersion":2,"segments":[],"mac":"00"}'
+        $lock = [IO.File]::Open($manifestFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+        try { Assert-Refused 'unreadable manifest' } finally { $lock.Dispose() }
+        Set-Manifest $null
+        New-Item -ItemType Directory -Path $manifestFile | Out-Null
+        Assert-Refused 'manifest replaced by a folder'
+        Write-Output 'PASS setup refuses journals it cannot read with exit code 14 and changes nothing'
+    } finally {
+        if (Test-Path -LiteralPath $journalInstaller) { Remove-Item -LiteralPath $journalInstaller -Force }
+        if (Test-Path -LiteralPath $dataFixture) { Remove-Item -LiteralPath $dataFixture -Recurse -Force }
+    }
+}
+Test-JournalVersionRefusal
 try {
 function Test-ArpConflict {
     $arpPath = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\BeamKeep'

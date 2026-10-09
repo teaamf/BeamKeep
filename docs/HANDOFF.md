@@ -138,6 +138,13 @@ Results: 43 core, 174 Windows and 45 extension checks pass. The changes are unco
 
 Next ready work, in order:
 
+**9 October cloud session** (see STATUS):
+- The journal indexed reader is designed in [compaction design §5a](production/JOURNAL_COMPACTION_DESIGN.md). It needs the owner's approval of the new `.idx` file and of the narrower fail-closed scope before any code is written.
+- Installer option A was added (exit code 14), with smoke assertions. It ran under Wine, not yet on Windows.
+- Third-party notices are ready for review.
+- One extension guidance fix landed (46 extension checks).
+- No C# was built in the cloud. Run `build.ps1` and `test.ps1`, then `package.ps1` and the installer smoke, on Windows to verify.
+
 **7 October groundwork (no approval-gated steps):**
 - UIA audit script with an accessibility fix.
 - [Journal compaction design](production/JOURNAL_COMPACTION_DESIGN.md), which needs your decision on the downgrade control.
