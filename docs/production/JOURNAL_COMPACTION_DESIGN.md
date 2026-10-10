@@ -131,6 +131,17 @@ Cleanup in `Compact()`:
 - **Stage-1 `Compact()`:** an unexplained `.idx` file makes it throw `JOURNAL_UNAVAILABLE`, so it refuses rather than compacts. The shipped stage-1 host never calls it.
 - **Order:** the indexed reader must ship before, or in the same release as, the first host that compacts. Option A (installer downgrade refusal, §6) is still needed, because a pre-stage-1 host ignores segments entirely.
 
+### Stage-1 baseline (measured 10 October 2026 under Wine, not Windows)
+
+`scripts/measure-journal-ceiling.ps1` (on Windows) and the `--journal-ceiling-benchmark` probe fill a new journal and time cold processes. The first run was under Wine 9.0 on Linux, so its times are not Windows times. Memory comes mostly from the reader's own data structures.
+
+| Sealed records | Sealed size | Cold `Status` / `Begin` (operation only) | Peak working set |
+|---|---|---|---|
+| 2,000 | 1.5 MiB | 240–330 ms | 90 MiB |
+| 30,000 | 21.8 MiB | 800–1,060 ms | 195 MiB |
+
+Growth is about 23 µs and 3.8 KB per sealed record. Extrapolated to 250,000, each host process would need about 6 s and about 1 GB before answering. That confirms the full load is not acceptable at the ceiling. A run at 249,000 records on Windows is still required.
+
 ### Ceiling
 
 Leave `MaximumCompactedOperations` at 250,000 until the indexed reader is measured on Windows at that size, as a cold host process running `Begin` and `Status`. Other limits that still apply:

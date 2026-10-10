@@ -50,6 +50,63 @@ if (args.Length == 3 && args[0] == "--journal-compact-race-probe")
     Console.WriteLine($"DONE {passes} {sealedCount} {refused}"); return;
 }
 
+// Opt-in cost measurement for compaction design §5 and §5a (scripts/measure-journal-ceiling.ps1).
+// Fills a new journal with sealed records, then times cold processes. Never part of the suite.
+var benchDestination = new DestinationProfile("bench", "Bench", "markdown", "create");
+CapturePayload BenchCapture(Guid op) => new(op, op.ToString("N"), "https://bench.example/", null, "Bench", DateTimeOffset.Parse("2026-10-09T12:00:00Z"));
+string BenchProcessReport(double milliseconds, string outcome)
+{
+    using var self = System.Diagnostics.Process.GetCurrentProcess();
+    return JsonSerializer.Serialize(new { milliseconds = Math.Round(milliseconds, 1), peakWorkingSetMiB = Math.Round(self.PeakWorkingSet64 / 1048576.0, 1), outcome });
+}
+if (args.Length == 3 && args[0] is "--journal-bench-status" or "--journal-bench-begin" or "--journal-bench-new")
+{
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    string outcome;
+    if (args[0] == "--journal-bench-status") outcome = new OperationJournal(args[1]).Status(Guid.Parse(args[2])).ToString();
+    else
+    {
+        var op = args[0] == "--journal-bench-new" ? Guid.NewGuid() : Guid.Parse(args[2]);
+        using var delivery = new OperationJournal(args[1]).Begin(BenchCapture(op), benchDestination, 1);
+        outcome = delivery.Previous?.ToString() ?? "new intent";
+    }
+    Console.WriteLine(BenchProcessReport(watch.Elapsed.TotalMilliseconds, outcome)); return;
+}
+if (args.Length == 3 && args[0] == "--journal-ceiling-benchmark")
+{
+    string benchData = Path.GetFullPath(args[1]);
+    int target = int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture);
+    // Refuse an existing folder so this can never touch a real journal.
+    if (Directory.Exists(benchData) || target is < 1 or >= OperationJournal.MaximumCompactedOperations) throw new ArgumentException("Use a new folder and fewer records than the ceiling.");
+    Directory.CreateDirectory(benchData);
+    var journal = new OperationJournal(benchData);
+    var samples = new List<Guid>();
+    var fill = System.Diagnostics.Stopwatch.StartNew();
+    for (int i = 0; i < target; i++)
+    {
+        var op = Guid.NewGuid();
+        using (var delivery = journal.Begin(BenchCapture(op), benchDestination, 1)) delivery.Complete(new("confirmed", null));
+        if (i % Math.Max(1, target / 5) == 0) samples.Add(op);
+        if ((i + 1) % 10_000 == 0) journal.Compact();
+    }
+    while (journal.Compact() > 0) { }
+    fill.Stop();
+    string segments = Path.Combine(benchData, "operations-v1", "segments");
+    long sealedBytes = Directory.Exists(segments) ? Directory.EnumerateFiles(segments, "seg-*.jsonl").Sum(f => new FileInfo(f).Length) : 0;
+    Console.WriteLine(JsonSerializer.Serialize(new { records = target, fillSeconds = Math.Round(fill.Elapsed.TotalSeconds, 1), sealedMiB = Math.Round(sealedBytes / 1048576.0, 1) }));
+    foreach (var (mode, op) in samples.Select(s => ("--journal-bench-status", s)).Concat(samples.Select(s => ("--journal-bench-begin", s)))
+        .Append(("--journal-bench-status", Guid.NewGuid())).Append(("--journal-bench-new", Guid.Empty)))
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true };
+        foreach (var argument in new[] { mode, benchData, op.ToString() }) info.ArgumentList.Add(argument);
+        var wall = System.Diagnostics.Stopwatch.StartNew();
+        using var child = System.Diagnostics.Process.Start(info) ?? throw new Exception("Benchmark child did not start.");
+        string report = child.StandardOutput.ReadToEnd(); child.WaitForExit();
+        Console.WriteLine($"{{\"mode\":\"{mode["--journal-bench-".Length..]}\",\"processMilliseconds\":{Math.Round(wall.Elapsed.TotalMilliseconds, 1)},\"child\":{report.Trim()}}}");
+    }
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--existing-note-probe")
 {
     var op = Guid.Parse(args[2]);

@@ -301,3 +301,31 @@ Not run (needs Windows):
 Status:
 - **Installer change and extension change:** READY_FOR_REQUIRED_REVIEW. The installer change is high consequence, because it controls the journal downgrade.
 - **Indexed-reader design:** waits on the owner's decision.
+
+### Continuation, 2026-10-10 (same branch; owner asked for all possible cloud work)
+
+New tooling in the container:
+- Ubuntu's `dotnet-sdk-10.0` 10.0.112, not the pinned 10.0.401. Builds ran in a scratch copy with `global.json` removed, locked restore and `-p:EnableWindowsTargeting=true`.
+- Wine 9.0 64-bit.
+- Node 24.16.0, with the tarball SHA-256 checked against nodejs.org.
+- NSIS-Tool 3.12.0 from NuGet. Its SHA-512 equals the pin in `scripts/get-nsis.ps1`. `dotnet nuget verify` warned only that the revocation server was unreachable.
+
+Checked:
+- **Builds:** Core, Windows, Host, the WPF App and UiReview build with 0 warnings and 0 errors (warnings are errors), cross-compiled for win-x64 on Linux.
+- **Core:** 43 of 43 checks pass on Linux.
+- **Windows suite under Wine** (self-contained win-x64): **205 of 207 pass**. The run used a scratch copy whose `Check` logs failures instead of throwing, so the whole suite ran. The 2 failures are `write after a pinned-folder swap lands only in the authorized folder` and `every write mode follows the pinned folder identity after a swap`. Both need NTFS folder identity after a move, which Wine on Linux does not provide. They passed on Windows on 7 October. At `6aecaf7`'s parent (no new checks), Wine gave 195 of 197 with the same 2 failures.
+- **New compaction checks (design §7), test-only:**
+  - `actual process kill during compaction after *`: a child process holds compaction at each of the 4 steps under the journal mutex and is killed. Every operation then reads as its prior result or `unknown`, and the next compaction restores every status without redelivery.
+  - `compaction in another process never reports a recorded operation as missing or changed` and `compaction racing deliveries from another process loses and duplicates no operation`: in a diagnostic run, the child completed 204 compaction passes and sealed 92 records, with 9 refused passes, while this process made 92 deliveries plus replays and status queries.
+  - All 10 pass under Wine and are cited under D7.
+  - Mutation checks: a mutant whose `Status` ignores sealed records fails all 10. A mutant that deletes live records before the manifest is written, active only in the killed child, fails `...after segment-renamed fails safe`.
+- **Extension:** 46 of 46 pass on Node 24.16.0, and the build passes.
+- **Ledger:** 156 cited checks.
+- **Installer under NSIS 3.12** (makensis under Wine, `/WX`): compiles with and without the data-folder override. The same 11 fixture cases under Wine gave identical results: 4 installed, 7 refused with exit code 14, no install, no registry entries, fixture unchanged.
+- **Stage-1 ceiling baseline:** `scripts/measure-journal-ceiling.ps1` and the `--journal-ceiling-benchmark` probe are opt-in and not part of the suite. Under Wine, 2,000 and 30,000 sealed records were measured, recorded in design §5a. Extrapolated to 250,000: about 6 s and about 1 GB per cold host process.
+
+Not run: anything on real Windows, including `test.ps1`, `package.ps1`, the installer smoke and the 249,000-record benchmark. Wine is supporting evidence only; it does not replace the Windows runs.
+
+Status:
+- New checks and benchmark: READY_FOR_REQUIRED_REVIEW.
+- Indexed-reader code: still waits on the owner's approval of design §5a. The measurements above support doing it before compaction is enabled.
