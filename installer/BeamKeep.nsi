@@ -20,6 +20,12 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "BeamKeep contributors"
 !define PRODUCT_VERSION "0.1.0-alpha"
 !define EXTENSION_ID "iciolpmonfkjkfafodibpelfhcjfphdg"
 !define HOST_NAME "com.beamkeep.host"
+; Smoke tests compile a variant against a fixture folder; releases always use the real one.
+!ifndef BEAMKEEP_DATA_DIRECTORY
+  !define BEAMKEEP_DATA_DIRECTORY "$LOCALAPPDATA\BeamKeep"
+!endif
+; The only sealed-journal manifest this release's host reads (journal compaction design section 6, option A).
+!define JOURNAL_MANIFEST_PREFIX '{"journalVersion":2,'
 
 Var OldInstallDirectory
 Var ExistingManifest
@@ -42,6 +48,28 @@ ${SkipLabel}:
   IfErrors ${SkipLabel}
   Goto host_registration_conflict
 ${SkipLabel}:
+!macroend
+
+; Sealed journal history outlives uninstall. A host that cannot read it would treat every
+; sealed operation as new and could deliver it again, so setup stops before changing anything.
+; A missing manifest is left to the host, which already reports those segments as unknown.
+!macro BeamKeepCheckJournalReadable
+  IfFileExists "${BEAMKEEP_DATA_DIRECTORY}\operations-v1\segments\MANIFEST.json" 0 journal_readable
+  ClearErrors
+  FileOpen $R1 "${BEAMKEEP_DATA_DIRECTORY}\operations-v1\segments\MANIFEST.json" r
+  IfErrors journal_unreadable
+  StrCpy $R2 ""
+  FileRead $R1 $R2 20
+  FileClose $R1
+  StrCmpS $R2 '${JOURNAL_MANIFEST_PREFIX}' journal_readable
+journal_unreadable:
+  IfSilent journal_unreadable_silent journal_unreadable_show
+journal_unreadable_show:
+  MessageBox MB_ICONSTOP|MB_OK "This account has BeamKeep capture history that this version cannot read. It was written by a newer BeamKeep, or it is damaged. Setup stopped without changing anything. Install the newer version. Do not delete the history: it stops captures from being saved twice."
+journal_unreadable_silent:
+  SetErrorLevel 14
+  Abort
+journal_readable:
 !macroend
 
 !macro BeamKeepCheckInstallPath
@@ -83,6 +111,7 @@ upgrade_ready:
 Function .onInit
   SetShellVarContext current
   SetRegView 64
+  !insertmacro BeamKeepCheckJournalReadable
   ReadRegStr $OldInstallDirectory HKCU "Software\BeamKeep" "InstallDirectory"
   StrCmp $OldInstallDirectory "" oninit_install_dir_known
   StrCpy $INSTDIR $OldInstallDirectory

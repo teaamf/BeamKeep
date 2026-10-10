@@ -138,6 +138,14 @@ Results: 43 core, 174 Windows and 45 extension checks pass. The changes are unco
 
 Next ready work, in order:
 
+**9 October cloud session** (see STATUS):
+- The journal indexed reader is designed in [compaction design §5a](production/JOURNAL_COMPACTION_DESIGN.md). It needs the owner's approval of the new `.idx` file and of the narrower fail-closed scope before any code is written.
+- Installer option A was added (exit code 14), with smoke assertions. It ran under Wine, not yet on Windows.
+- Third-party notices are ready for review.
+- One extension guidance fix landed (46 extension checks).
+- 10 October continuation: C# now cross-compiles in the cloud (Ubuntu SDK 10.0.112). Core passes 43 of 43. The Windows suite passes 205 of 207 under Wine; the 2 failures are NTFS folder-swap checks Wine cannot model. Ten new compaction kill and race checks were added. A ceiling benchmark under Wine extrapolates to about 6 s and 1 GB per process at 250,000 records.
+- To verify on Windows, run `build.ps1` and `test.ps1` (expect 43 core, 207 Windows and 46 extension checks), then `package.ps1`, the installer smoke and `scripts\measure-journal-ceiling.ps1`.
+
 **7 October groundwork (no approval-gated steps):**
 - UIA audit script with an accessibility fix.
 - [Journal compaction design](production/JOURNAL_COMPACTION_DESIGN.md), which needs your decision on the downgrade control.

@@ -26,6 +26,87 @@ if (args.Length == 4 && args[0] == "--journal-crash-probe")
     Thread.Sleep(Timeout.Infinite); return;
 }
 
+// Compaction child for real kills: holds still at the named step, under the journal mutex, until killed.
+if (args.Length == 3 && args[0] == "--journal-compact-kill-probe")
+{
+    OperationJournal.CompactionStep = s => { if (s == args[2]) { Console.WriteLine("READY"); Console.Out.Flush(); Thread.Sleep(Timeout.Infinite); } };
+    new OperationJournal(args[1]).Compact(2);
+    Console.WriteLine("STEP_NOT_REACHED"); return;
+}
+// Compaction child for races: compacts in small batches until the stop file appears, then once more.
+if (args.Length == 3 && args[0] == "--journal-compact-race-probe")
+{
+    int passes = 0, sealedCount = 0, refused = 0;
+    Console.WriteLine("READY"); Console.Out.Flush();
+    for (bool last = false; ; )
+    {
+        last = File.Exists(args[2]);
+        // Busy or a live file still held open by the delivering process: compaction stops and the
+        // next pass resumes it. Any other failure ends the probe and fails the check.
+        try { sealedCount += new OperationJournal(args[1]).Compact(last ? 10_000 : 3); passes++; }
+        catch (Exception ex) when (ex is IOException || ex is BeamKeepException { Code: "JOURNAL_BUSY" }) { refused++; if (last && refused < 200) { Thread.Sleep(50); continue; } }
+        if (last) break;
+    }
+    Console.WriteLine($"DONE {passes} {sealedCount} {refused}"); return;
+}
+
+// Opt-in cost measurement for compaction design §5 and §5a (scripts/measure-journal-ceiling.ps1).
+// Fills a new journal with sealed records, then times cold processes. Never part of the suite.
+var benchDestination = new DestinationProfile("bench", "Bench", "markdown", "create");
+CapturePayload BenchCapture(Guid op) => new(op, op.ToString("N"), "https://bench.example/", null, "Bench", DateTimeOffset.Parse("2026-10-09T12:00:00Z"));
+string BenchProcessReport(double milliseconds, string outcome)
+{
+    using var self = System.Diagnostics.Process.GetCurrentProcess();
+    return JsonSerializer.Serialize(new { milliseconds = Math.Round(milliseconds, 1), peakWorkingSetMiB = Math.Round(self.PeakWorkingSet64 / 1048576.0, 1), outcome });
+}
+if (args.Length == 3 && args[0] is "--journal-bench-status" or "--journal-bench-begin" or "--journal-bench-new")
+{
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    string outcome;
+    if (args[0] == "--journal-bench-status") outcome = new OperationJournal(args[1]).Status(Guid.Parse(args[2])).ToString();
+    else
+    {
+        var op = args[0] == "--journal-bench-new" ? Guid.NewGuid() : Guid.Parse(args[2]);
+        using var delivery = new OperationJournal(args[1]).Begin(BenchCapture(op), benchDestination, 1);
+        outcome = delivery.Previous?.ToString() ?? "new intent";
+    }
+    Console.WriteLine(BenchProcessReport(watch.Elapsed.TotalMilliseconds, outcome)); return;
+}
+if (args.Length == 3 && args[0] == "--journal-ceiling-benchmark")
+{
+    string benchData = Path.GetFullPath(args[1]);
+    int target = int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture);
+    // Refuse an existing folder so this can never touch a real journal.
+    if (Directory.Exists(benchData) || target is < 1 or >= OperationJournal.MaximumCompactedOperations) throw new ArgumentException("Use a new folder and fewer records than the ceiling.");
+    Directory.CreateDirectory(benchData);
+    var journal = new OperationJournal(benchData);
+    var samples = new List<Guid>();
+    var fill = System.Diagnostics.Stopwatch.StartNew();
+    for (int i = 0; i < target; i++)
+    {
+        var op = Guid.NewGuid();
+        using (var delivery = journal.Begin(BenchCapture(op), benchDestination, 1)) delivery.Complete(new("confirmed", null));
+        if (i % Math.Max(1, target / 5) == 0) samples.Add(op);
+        if ((i + 1) % 10_000 == 0) journal.Compact();
+    }
+    while (journal.Compact() > 0) { }
+    fill.Stop();
+    string segments = Path.Combine(benchData, "operations-v1", "segments");
+    long sealedBytes = Directory.Exists(segments) ? Directory.EnumerateFiles(segments, "seg-*.jsonl").Sum(f => new FileInfo(f).Length) : 0;
+    Console.WriteLine(JsonSerializer.Serialize(new { records = target, fillSeconds = Math.Round(fill.Elapsed.TotalSeconds, 1), sealedMiB = Math.Round(sealedBytes / 1048576.0, 1) }));
+    foreach (var (mode, op) in samples.Select(s => ("--journal-bench-status", s)).Concat(samples.Select(s => ("--journal-bench-begin", s)))
+        .Append(("--journal-bench-status", Guid.NewGuid())).Append(("--journal-bench-new", Guid.Empty)))
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true };
+        foreach (var argument in new[] { mode, benchData, op.ToString() }) info.ArgumentList.Add(argument);
+        var wall = System.Diagnostics.Stopwatch.StartNew();
+        using var child = System.Diagnostics.Process.Start(info) ?? throw new Exception("Benchmark child did not start.");
+        string report = child.StandardOutput.ReadToEnd(); child.WaitForExit();
+        Console.WriteLine($"{{\"mode\":\"{mode["--journal-bench-".Length..]}\",\"processMilliseconds\":{Math.Round(wall.Elapsed.TotalMilliseconds, 1)},\"child\":{report.Trim()}}}");
+    }
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--existing-note-probe")
 {
     var op = Guid.Parse(args[2]);
@@ -707,6 +788,101 @@ Check(keyNotRegenerated && !File.Exists(Path.Combine(compactOperations, "key.dpa
 File.Move(Path.Combine(compactRoot, "key.away"), Path.Combine(compactOperations, "key.dpapi"));
 Check(new[] { store, markdownStore, existingStore, recoveryStore }.All(s => !Directory.Exists(Path.Combine(s.DataDirectory, "operations-v1", "segments"))),
     "shipped native sessions never compact the journal");
+// Compaction design §7: real process kills and a cross-process race, each in its own data directory.
+// After any interruption an operation reads as its prior result or unknown, never "not found".
+System.Diagnostics.Process StartJournalProbe(params string[] arguments)
+{
+    var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "BeamKeep.Windows.Tests.exe"))
+    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var argument in arguments) info.ArgumentList.Add(argument);
+    return System.Diagnostics.Process.Start(info) ?? throw new Exception("Journal probe did not start.");
+}
+bool PriorOrUnknown(LocalWriteResult actual, LocalWriteResult prior) => actual == prior || actual is { Status: "unknown", ErrorCode: "JOURNAL_UNAVAILABLE" };
+{
+    var killRoot = Path.Combine(testRoot, "compact-kill");
+    Directory.CreateDirectory(killRoot);
+    var killJournal = new OperationJournal(killRoot);
+    var killOps = new List<(CapturePayload Capture, LocalWriteResult Result)>();
+    void KillJournaled()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            var op = capture with { OperationId = Guid.NewGuid() };
+            using var delivery = killJournal.Begin(op, compactDestination, 1);
+            killOps.Add((op, delivery.Complete(compactOutcomes[i])));
+        }
+    }
+    KillJournaled();
+    killJournal.Compact();
+    foreach (var step in new[] { "segment-written", "segment-renamed", "manifest-replaced", "live-record-deleted" })
+    {
+        KillJournaled();
+        using var child = StartJournalProbe("--journal-compact-kill-probe", killRoot, step);
+        string? ready;
+        try { ready = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        finally { child.Kill(); await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20)); }
+        bool failSafe = ready == "READY" && killOps.All(x => PriorOrUnknown(killJournal.Status(x.Capture.OperationId), x.Result));
+        Check(failSafe, "actual process kill during compaction after " + step + " fails safe");
+        // Windows can briefly keep the killed process's file objects busy; recovery retries only compaction.
+        for (int attempt = 0; ; attempt++)
+        {
+            try { killJournal.Compact(); break; }
+            catch (IOException) when (attempt < 50) { await Task.Delay(100); }
+        }
+        bool exact = killOps.All(x => killJournal.Status(x.Capture.OperationId) == x.Result) &&
+            killOps.All(x => { using var again = killJournal.Begin(x.Capture, compactDestination, 1); return again.Previous == x.Result; }) &&
+            !Directory.EnumerateFiles(Path.Combine(killRoot, "operations-v1"), "*.jsonl").Any();
+        Check(exact, "actual process kill during compaction after " + step + " recovers every status without redelivery");
+    }
+}
+{
+    var raceRoot = Path.Combine(testRoot, "compact-race");
+    Directory.CreateDirectory(raceRoot);
+    var raceJournal = new OperationJournal(raceRoot);
+    var raceOps = new List<(CapturePayload Capture, LocalWriteResult Result)>();
+    int raceAttempts = 0, raceDeliveryBusy = 0;
+    bool raceStatusesSafe = true, raceReplaysExact = true;
+    void RaceDeliver(LocalWriteResult outcome)
+    {
+        var op = capture with { OperationId = Guid.NewGuid() };
+        raceAttempts++;
+        try
+        {
+            using var delivery = raceJournal.Begin(op, compactDestination, 1);
+            if (delivery.Previous is not null) { raceReplaysExact = false; return; }
+            raceOps.Add((op, delivery.Complete(outcome)));
+        }
+        catch (BeamKeepException ex) when (ex.Code == "JOURNAL_BUSY") { raceDeliveryBusy++; }
+    }
+    for (int i = 0; i < 12; i++) RaceDeliver(compactOutcomes[i % 4]);
+    string stopFile = Path.Combine(testRoot, "compact-race.stop");
+    using var child = StartJournalProbe("--journal-compact-race-probe", raceRoot, stopFile);
+    string? done = null;
+    try
+    {
+        bool started = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30)) == "READY";
+        for (int i = 0; started && i < 80; i++)
+        {
+            RaceDeliver(compactOutcomes[i % 4]);
+            var earlier = raceOps[i * 7 % raceOps.Count];
+            raceStatusesSafe &= PriorOrUnknown(raceJournal.Status(earlier.Capture.OperationId), earlier.Result);
+            try { using var again = raceJournal.Begin(earlier.Capture, compactDestination, 1); raceReplaysExact &= again.Previous == earlier.Result; }
+            catch (BeamKeepException ex) when (ex.Code == "JOURNAL_BUSY") { }
+        }
+        File.WriteAllText(stopFile, "");
+        done = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(120));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+    }
+    finally { if (!child.HasExited) child.Kill(); }
+    var counts = done?.Split(' ') ?? [];
+    bool compacted = child.ExitCode == 0 && counts.Length == 4 && counts[0] == "DONE" && int.Parse(counts[2]) > 0;
+    Check(compacted && raceStatusesSafe && raceReplaysExact && raceAttempts == 92 && raceOps.Count + raceDeliveryBusy == raceAttempts && raceOps.Count > 12,
+        "compaction in another process never reports a recorded operation as missing or changed");
+    Check(raceOps.All(x => raceJournal.Status(x.Capture.OperationId) == x.Result) &&
+        raceOps.All(x => { using var again = raceJournal.Begin(x.Capture, compactDestination, 1); return again.Previous == x.Result; }) &&
+        !Directory.EnumerateFiles(Path.Combine(raceRoot, "operations-v1"), "*.jsonl").Any(),
+        "compaction racing deliveries from another process loses and duplicates no operation");
+}
 // Invariant I6: the native side has no network client. A new reference must be reviewed.
 var networkReferences = new[] { typeof(SafeVault).Assembly, typeof(CapturePolicy).Assembly }
     .SelectMany(a => a.GetReferencedAssemblies()).Select(r => r.Name!)

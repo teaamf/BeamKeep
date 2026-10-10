@@ -249,3 +249,83 @@ Owner-approved but blocked by this session's permission policy ("unauthorized pe
 - stable Chrome/Edge testing
 
 None ran, and the registry is unchanged. Commands for the owner are in HANDOFF §9.
+
+## Cloud session: indexed-reader design, installer option A, notices, extension guidance - 2026-10-09
+
+**Environment:** Linux cloud container, branch `claude/inspiring-moore-3f386b-8n9uuq`, starting at `16edfdd`. The network policy blocks the .NET SDK download hosts, so **no C# was built or run** (core, Windows and app suites). Node 22.22.0 was used instead of the pinned 24.16.0. PowerShell 7.5.3 and NSIS 3.09 (instead of 3.12) were downloaded or installed into the container for checks only, along with Wine 9.0.
+
+The owner chose design-only for the journal indexed reader, plus the notices, installer and extension items.
+
+Changes:
+- **Journal stage 2, design only** ([design §5a](production/JOURNAL_COMPACTION_DESIGN.md)):
+  - A per-segment `seg-NNNNNN.idx`, HMAC'd and bound to the manifest's hash, count and length. It is a cache, never an authority for "not found". A missing or invalid index falls back to the stage-1 full load.
+  - Rollback to stage-1 hosts stays correct.
+  - The fail-closed scope narrows from journal-wide to per-operation for same-length damage. This is stated explicitly for the owner to accept or reject.
+  - A Windows qualification plan is included.
+  - **New persisted file type, so owner approval is needed before any code.** No journal code changed.
+- **Installer downgrade refusal (design §6 option A):**
+  - `installer/BeamKeep.nsi` `BeamKeepCheckJournalReadable` runs first in `.onInit`. It refuses with exit code 14, changing nothing, when `operations-v1\segments\MANIFEST.json` exists and does not start with `{"journalVersion":2,`.
+  - `BEAMKEEP_DATA_DIRECTORY` can be overridden at compile time for tests only.
+  - `scripts/smoke-installer.ps1` `Test-JournalVersionRefusal` compiles a variant against a fixture under `artifacts`, never the real `%LOCALAPPDATA%\BeamKeep`. It asserts:
+    - 3 accepted cases, which stop at the ARP preflight with exit code 10 and install nothing
+    - 8 refused cases (exit code 14, no install directory, registry unchanged, fixture unchanged)
+  - `RECOVERY.md` explains the refusal.
+- **Third-party notices:** [production/THIRD_PARTY_NOTICES.md](production/THIRD_PARTY_NOTICES.md) is completed for review:
+  - shipped components with what the reviewer must confirm
+  - the full npm lock-file inventory
+  - a check that the extension bundle contains no npm code
+  - reviewer gaps, draft notice text, the owner's license decision, and a sign-off table
+
+  License review and the choice of BeamKeep's own license remain human decisions.
+- **Extension:** known pre-write rejections `JOURNAL_BUSY`, `DISK_FULL` and `PERMISSION_DENIED` previously showed the generic "check the companion app and destination configuration" text. They now have specific guidance. The same codes with `unknown` status still never say "Nothing was saved". New check: `known pre-write rejections get specific guidance, and the same codes stay uncertain when unknown`, cited under D3. It fails on the unmodified source and passes after the change.
+
+Checked (in this container):
+- Extension: `npm ci`, `npm run build` (tsc and esbuild), and `npm test`: **46 of 46 pass** (45 before, plus 1). Node 22, not the pinned 24.
+- `scripts/check-ledger.ps1` under PowerShell 7.5.3 on Linux: **34 requirements, 153 cited checks**.
+- `smoke-installer.ps1` parses with no errors under PowerShell 7.5.3. It was not run.
+- `installer/BeamKeep.nsi` compiles with `makensis -WX` (NSIS 3.09) with and without the data-directory override, using a stub package.
+- The compiled variant installer was run silently under Wine against fixture journals, from a fresh Wine prefix each time:
+  - Installed, exit code 0: no data folder, segments without a manifest, a journal v2 manifest.
+  - Refused with exit code 14, no install, no BeamKeep registry entries, fixture unchanged: v3, v20, case-changed key, reformatted v2, empty, truncated, and a folder in place of the manifest.
+
+  The locked-manifest case was not run under Wine.
+
+Not run (needs Windows):
+- `build.ps1`
+- core, Windows and app tests
+- `test.ps1`, including the release-promotion smoke (which fails on Linux because Linux does not enforce Windows share modes)
+- packaging
+- `smoke-installer.ps1`, including the new journal-version cases, against NSIS 3.12 on real Windows
+- every Windows-only owner action listed in HANDOFF §9
+
+Status:
+- **Installer change and extension change:** READY_FOR_REQUIRED_REVIEW. The installer change is high consequence, because it controls the journal downgrade.
+- **Indexed-reader design:** waits on the owner's decision.
+
+### Continuation, 2026-10-10 (same branch; owner asked for all possible cloud work)
+
+New tooling in the container:
+- Ubuntu's `dotnet-sdk-10.0` 10.0.112, not the pinned 10.0.401. Builds ran in a scratch copy with `global.json` removed, locked restore and `-p:EnableWindowsTargeting=true`.
+- Wine 9.0 64-bit.
+- Node 24.16.0, with the tarball SHA-256 checked against nodejs.org.
+- NSIS-Tool 3.12.0 from NuGet. Its SHA-512 equals the pin in `scripts/get-nsis.ps1`. `dotnet nuget verify` warned only that the revocation server was unreachable.
+
+Checked:
+- **Builds:** Core, Windows, Host, the WPF App and UiReview build with 0 warnings and 0 errors (warnings are errors), cross-compiled for win-x64 on Linux.
+- **Core:** 43 of 43 checks pass on Linux.
+- **Windows suite under Wine** (self-contained win-x64): **205 of 207 pass**. The run used a scratch copy whose `Check` logs failures instead of throwing, so the whole suite ran. The 2 failures are `write after a pinned-folder swap lands only in the authorized folder` and `every write mode follows the pinned folder identity after a swap`. Both need NTFS folder identity after a move, which Wine on Linux does not provide. They passed on Windows on 7 October. At `6aecaf7`'s parent (no new checks), Wine gave 195 of 197 with the same 2 failures.
+- **New compaction checks (design §7), test-only:**
+  - `actual process kill during compaction after *`: a child process holds compaction at each of the 4 steps under the journal mutex and is killed. Every operation then reads as its prior result or `unknown`, and the next compaction restores every status without redelivery.
+  - `compaction in another process never reports a recorded operation as missing or changed` and `compaction racing deliveries from another process loses and duplicates no operation`: in a diagnostic run, the child completed 204 compaction passes and sealed 92 records, with 9 refused passes, while this process made 92 deliveries plus replays and status queries.
+  - All 10 pass under Wine and are cited under D7.
+  - Mutation checks: a mutant whose `Status` ignores sealed records fails all 10. A mutant that deletes live records before the manifest is written, active only in the killed child, fails `...after segment-renamed fails safe`.
+- **Extension:** 46 of 46 pass on Node 24.16.0, and the build passes.
+- **Ledger:** 156 cited checks.
+- **Installer under NSIS 3.12** (makensis under Wine, `/WX`): compiles with and without the data-folder override. The same 11 fixture cases under Wine gave identical results: 4 installed, 7 refused with exit code 14, no install, no registry entries, fixture unchanged.
+- **Stage-1 ceiling baseline:** `scripts/measure-journal-ceiling.ps1` and the `--journal-ceiling-benchmark` probe are opt-in and not part of the suite. Under Wine, 2,000 and 30,000 sealed records were measured, recorded in design §5a. Extrapolated to 250,000: about 6 s and about 1 GB per cold host process.
+
+Not run: anything on real Windows, including `test.ps1`, `package.ps1`, the installer smoke and the 249,000-record benchmark. Wine is supporting evidence only; it does not replace the Windows runs.
+
+Status:
+- New checks and benchmark: READY_FOR_REQUIRED_REVIEW.
+- Indexed-reader code: still waits on the owner's approval of design §5a. The measurements above support doing it before compaction is enabled.
