@@ -95,16 +95,10 @@ public sealed partial class SettingsWindow
                 }
                 catch (BeamKeepException ex)
                 {
-                    problem = true; message = ex.Code switch
-                    {
-                        "DESTINATION_BUSY" => "The note is busy. Wait for your editor to finish saving, then check again.",
-                        "INVALID_NOTE_ENCODING" => "The note is not UTF-8 text. Save a UTF-8 copy and choose it again.",
-                        "NOTE_TOO_LARGE" => "The note exceeds 16 MiB. Choose a smaller note.",
-                        _ => "The destination is unavailable or unsupported. Check that it exists and is a normal local folder or note."
-                    };
+                    problem = true; message = SettingsMessages.DestinationCheckRefused(ex.Code);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                { problem = true; message = "The destination could not be checked. Check its location and permissions, then try again."; }
+                { problem = true; message = SettingsMessages.DestinationCheckFailed; }
                 destinationChecks[destination.Id] = (message, problem); checkResult.Text = message;
                 checkResult.Foreground = problem && !SystemParameters.HighContrast ? Ui.Brush("#933B35") : Ui.Muted; check.IsEnabled = true;
             });
@@ -151,15 +145,9 @@ public sealed partial class SettingsWindow
         }
         catch (BeamKeepException ex)
         {
-            Ui.Error(error, ex.Code switch
-            {
-                "INVALID_NOTE_ENCODING" => "This note is not UTF-8 text. Save a UTF-8 Markdown copy, then choose it again. Nothing was changed.",
-                "NOTE_TOO_LARGE" => "This note exceeds 16 MiB. Choose a smaller note. Nothing was changed.",
-                "DESTINATION_BUSY" => "The note is busy. Wait for your editor to finish saving, then choose it again.",
-                _ => "Choose an existing local NTFS folder or UTF-8 .md note inside the vault, without links or cloud placeholders. Check local permissions."
-            }); return false;
+            Ui.Error(error, SettingsMessages.DestinationAuthorizationRefused(ex.Code)); return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        { Ui.Error(error, "This destination could not be authorized. Check its location and local permissions, then choose it again."); return false; }
+        { Ui.Error(error, SettingsMessages.DestinationAuthorizationFailed); return false; }
     }
 }

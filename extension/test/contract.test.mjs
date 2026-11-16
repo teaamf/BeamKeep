@@ -39,3 +39,12 @@ test('extension response limits hold at each contract boundary',()=>{
   assert.equal(validResponse(overLimit,'r',operation),false,name+' over limit');
  }
 });
+test('extension protocol limits come from the shared contract, not hand-mirrored literals',async()=>{
+ const source=await readFile(new URL('../src/protocol.ts',import.meta.url),'utf8');
+ assert.match(source,/from '\.\.\/\.\.\/contracts\/native-protocol-v1\/limits\.json'/);
+ for(const [name,value] of Object.entries(limits))if(typeof value==='number'&&value>1)assert.doesNotMatch(source,new RegExp(`(?<![0-9])${value}(?![0-9])`),`${name} (${value}) is hand-mirrored; read it from limits.json, and keep unrelated constants out of protocol.ts`);
+ // Numbers written another way could also mirror a limit unnoticed.
+ assert.doesNotMatch(source,/(?<![\w.])\d+(?:\.\d+)?e[+-]?\d+/i,'exponent literal in protocol.ts');
+ assert.doesNotMatch(source,/(?<![\w])0[xob][0-9a-f]+/i,'hex, octal or binary literal in protocol.ts');
+ assert.doesNotMatch(source,/\*\*/,'computed power in protocol.ts');
+});

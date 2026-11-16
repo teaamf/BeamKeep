@@ -1,41 +1,6 @@
 using System.Globalization;
-using System.Text;
 
 namespace BeamKeep.Core;
-
-public static class UrlNormalizer
-{
-    public static bool TryNormalize(string? value, out Uri? uri)
-    {
-        uri = null;
-        if (string.IsNullOrWhiteSpace(value) || value.Length > Limits.MaxUrlChars || value.Any(char.IsControl) || value.Contains('\\')) return false;
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var parsed) ||
-            (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp) ||
-            string.IsNullOrEmpty(parsed.Host) || !string.IsNullOrEmpty(parsed.UserInfo)) return false;
-        try
-        {
-            var builder = new UriBuilder(parsed) { Host = parsed.IdnHost.ToLowerInvariant().TrimEnd('.') };
-            uri = builder.Uri;
-            return true;
-        }
-        catch (UriFormatException) { return false; }
-    }
-}
-
-public static class CapturePolicy
-{
-    public const int MaxTextLength = Limits.MaxCaptureTextChars;
-    public static string? Validate(CapturePayload? capture)
-    {
-        if (capture is null || capture.OperationId == Guid.Empty) return "invalid_capture";
-        if (string.IsNullOrWhiteSpace(capture.Text) || capture.Text.Length > MaxTextLength || capture.Text.Contains('\0')) return "invalid_text";
-        if (capture.Title is null || capture.Title.Length > Limits.MaxTitleChars || capture.Title.Contains('\0')) return "invalid_title";
-        if (!UrlNormalizer.TryNormalize(capture.PageUrl, out _)) return "invalid_page_url";
-        if (capture.FrameUrl is { } frame && (frame.Length > Limits.MaxUrlChars || frame.Any(char.IsControl))) return "invalid_frame_url";
-        if (capture.CapturedAt == default) return "invalid_timestamp";
-        return null;
-    }
-}
 
 public static class RoutingEngine
 {
@@ -90,34 +55,3 @@ public static class RoutingEngine
             rule.IncludeSubdomains && host.EndsWith("." + configured, StringComparison.OrdinalIgnoreCase);
     }
 }
-
-public static class QuoteRenderer
-{
-    // Escape Markdown and HTML so selected text cannot become embeds, links, or active markup.
-    private static string Escape(string value)
-    {
-        var result = new StringBuilder();
-        foreach (var c in value)
-        {
-            if (c == '&') result.Append("&amp;");
-            else if (c == '<') result.Append("&lt;");
-            else if (c == '>') result.Append("&gt;");
-            else if ("\\`*_{}[]()#+-.!|~=".Contains(c)) result.Append('\\').Append(c);
-            else if (!char.IsControl(c) || c == '\t') result.Append(c);
-        }
-        return result.ToString();
-    }
-    public static string Render(CapturePayload capture)
-    {
-        if (CapturePolicy.Validate(capture) is { } error) throw new ArgumentException(error, nameof(capture));
-        UrlNormalizer.TryNormalize(capture.PageUrl, out var page);
-        var result = new StringBuilder();
-        foreach (var line in capture.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')) result.Append("> ").Append(Escape(line)).Append('\n');
-        result.Append("\nSource: [").Append(Escape(string.IsNullOrWhiteSpace(capture.Title) ? page!.Host : capture.Title)).Append("](<").Append(page!.AbsoluteUri.Replace(">", "%3E").Replace("<", "%3C")).Append(">)\n");
-        if (capture.FrameUrl is { } frame) { UrlNormalizer.TryNormalize(frame, out var normalized); result.Append("Frame: ").Append(normalized is null ? Escape(frame).Replace(":", "&#58;") : "<" + normalized.AbsoluteUri.Replace(">", "%3E").Replace("<", "%3C") + ">").Append('\n'); }
-        result.Append("Captured: ").Append(capture.CapturedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)).Append('\n');
-        return result.ToString();
-    }
-}
-
-

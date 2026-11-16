@@ -103,27 +103,20 @@ public sealed partial class SettingsWindow : Window
     void Undo()
     {
         try { editor.Undo(); editingRuleId = null; Notify("Change undone · Notes kept"); Render(); }
-        catch (BeamKeepException ex) when (ex.Code == "CONFIGURATION_CHANGED") { Notify("Another window saved first. Reload settings before changing anything. Nothing was overwritten.", true); }
-        catch { Notify("The change could not be undone. Current settings and notes were preserved.", true); }
+        catch (BeamKeepException ex) { Notify(SettingsMessages.UndoRefused(ex.Code), true); }
+        catch { Notify(SettingsMessages.UndoRefused(null), true); }
     }
     bool Commit(Func<WindowsConfiguration, WindowsConfiguration> change, string message, TextBlock? inline = null)
     {
         try { editor.Commit(change); Notify(message); return true; }
         catch (BeamKeepException ex)
         {
-            string error = ex.Code switch
-            {
-                "CONFIGURATION_CHANGED" => "Another settings window saved first. Reload settings, then apply your change again. Nothing was overwritten.",
-                "CONFIGURATION_BUSY" => "Another window is saving. Wait briefly, then try again.",
-                "CONFIGURATION_TOO_LARGE" => "These settings are too large. Shorten names or reduce rules before trying again.",
-                "INVALID_CONFIGURATION" => editor.CanSave ? "Check names and domains. You can have up to 100 destinations and 1,000 rules." : "Saving is disabled until valid settings can be loaded. See Help and recovery.",
-                _ => "Settings could not be saved. Check local folder access and available disk space. Your last saved settings remain active."
-            };
+            string error = SettingsMessages.SaveRefused(ex.Code, editor.CanSave);
             if (inline is not null) Ui.Error(inline, error); Notify(error, true); return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OverflowException)
         {
-            const string error = "Settings could not be saved. Your last saved settings remain active. Check folder access and available disk space.";
+            const string error = SettingsMessages.SaveFailed;
             if (inline is not null) Ui.Error(inline, error); Notify(error, true); return false;
         }
     }

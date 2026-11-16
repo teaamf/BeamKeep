@@ -42,13 +42,13 @@ public static class SafeVault
         if (handle.IsInvalid)
         {
             int code = Marshal.GetLastWin32Error(); handle.Dispose();
-            throw new BeamKeepException(code is ErrorFileExists or ErrorAlreadyExists ? "OPERATION_ALREADY_EXISTS" : Map(code));
+            throw new BeamKeepException(code is ErrorFileExists or ErrorAlreadyExists ? ErrorCodes.OperationAlreadyExists : Map(code));
         }
         try
         {
             var info = Info(handle);
             if (!IsOrdinaryFile(info))
-                throw new BeamKeepException("UNSAFE_DESTINATION");
+                throw new BeamKeepException(ErrorCodes.UnsafeDestination);
             return new FileStream(handle, write ? FileAccess.ReadWrite : FileAccess.Read);
         }
         catch { handle.Dispose(); throw; }
@@ -62,7 +62,7 @@ public static class SafeVault
     // commonly save by replacing the file. Each delivery validates the opened file anew.
     public static DestinationLocation AuthorizeExisting(string destinationId, string rootPath, string folder, string noteFileName)
     {
-        if (!ValidNoteFileName(noteFileName)) throw new BeamKeepException("UNSAFE_DESTINATION");
+        if (!ValidNoteFileName(noteFileName)) throw new BeamKeepException(ErrorCodes.UnsafeDestination);
         using var chain = OpenChain(rootPath, folder, null, null);
         using var handle = OpenExistingNote(chain, noteFileName, write: false);
         using var stream = new FileStream(handle, FileAccess.Read);
@@ -76,8 +76,8 @@ public static class SafeVault
     // subsequently edits or replaces the note. The receipt contains no captured text.
     public static LocalWriteResult AppendExisting(DestinationLocation location, Guid operationId, byte[] content, string dataDirectory)
     {
-        if (operationId == Guid.Empty || content.Length is 0 or > Limits.MaxRenderedCaptureBytes) return new(Rejected, "INVALID_CAPTURE");
-        if (!ValidNoteFileName(location.NoteFileName)) return new(Rejected, "UNSAFE_DESTINATION");
+        if (operationId == Guid.Empty || content.Length is 0 or > Limits.MaxRenderedCaptureBytes) return new(Rejected, ErrorCodes.InvalidCapture);
+        if (!ValidNoteFileName(location.NoteFileName)) return new(Rejected, ErrorCodes.UnsafeDestination);
         bool changed = false;
         byte[] prior = [], addition = [], actual = [];
         try
@@ -92,8 +92,8 @@ public static class SafeVault
             string separator = text.Length == 0 || text == "\uFEFF" || text.EndsWith(newline + newline, StringComparison.Ordinal) ? ""
                 : text.EndsWith(newline, StringComparison.Ordinal) ? newline : newline + newline;
             addition = utf8.GetBytes(separator + utf8.GetString(content).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\n", newline, StringComparison.Ordinal));
-            if (prior.Length + addition.Length > ManagedNoteFormat.MaximumNoteBytes) return new(Rejected, "NOTE_TOO_LARGE");
-            if (!OperationReservations.TryReserve(dataDirectory, operationId)) return new(Unknown, "OPERATION_ALREADY_EXISTS");
+            if (prior.Length + addition.Length > ManagedNoteFormat.MaximumNoteBytes) return new(Rejected, ErrorCodes.NoteTooLarge);
+            if (!OperationReservations.TryReserve(dataDirectory, operationId)) return new(Unknown, ErrorCodes.OperationAlreadyExists);
             changed = true;
             stream.Write(addition);
             stream.Flush(true);
@@ -101,12 +101,12 @@ public static class SafeVault
             actual = new byte[prior.Length + addition.Length];
             stream.ReadExactly(actual);
             if (stream.Length != actual.Length || !actual.AsSpan(0, prior.Length).SequenceEqual(prior) ||
-                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new(Unknown, "WRITE_VERIFICATION_FAILED");
+                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new(Unknown, ErrorCodes.WriteVerificationFailed);
             return new(Confirmed, null);
         }
         // DecoderFallbackException is an ArgumentException; classify it first.
-        catch (DecoderFallbackException) { return new(Rejected, "INVALID_NOTE_ENCODING"); }
-        catch (Exception ex) when (Failure(ex, changed, "UNSAFE_DESTINATION") is { } failure) { return failure; }
+        catch (DecoderFallbackException) { return new(Rejected, ErrorCodes.InvalidNoteEncoding); }
+        catch (Exception ex) when (Failure(ex, changed, ErrorCodes.UnsafeDestination) is { } failure) { return failure; }
         finally { Array.Clear(prior); Array.Clear(addition); Array.Clear(actual); }
     }
 
@@ -117,7 +117,7 @@ public static class SafeVault
         try
         {
             var info = Info(handle);
-            if (!IsOrdinaryFile(info)) throw new BeamKeepException("UNSAFE_DESTINATION");
+            if (!IsOrdinaryFile(info)) throw new BeamKeepException(ErrorCodes.UnsafeDestination);
             return handle;
         }
         catch { handle.Dispose(); throw; }
@@ -125,22 +125,22 @@ public static class SafeVault
 
     private static byte[] ReadEditableNote(FileStream stream)
     {
-        if (stream.Length > ManagedNoteFormat.MaximumNoteBytes) throw new BeamKeepException("NOTE_TOO_LARGE");
+        if (stream.Length > ManagedNoteFormat.MaximumNoteBytes) throw new BeamKeepException(ErrorCodes.NoteTooLarge);
         byte[] bytes = new byte[(int)stream.Length];
         try
         {
             stream.ReadExactly(bytes);
             string text = new UTF8Encoding(false, true).GetString(bytes);
-            if (text.Contains('\0')) throw new BeamKeepException("INVALID_NOTE_ENCODING");
+            if (text.Contains('\0')) throw new BeamKeepException(ErrorCodes.InvalidNoteEncoding);
             return bytes;
         }
-        catch (DecoderFallbackException) { Array.Clear(bytes); throw new BeamKeepException("INVALID_NOTE_ENCODING"); }
+        catch (DecoderFallbackException) { Array.Clear(bytes); throw new BeamKeepException(ErrorCodes.InvalidNoteEncoding); }
         catch { Array.Clear(bytes); throw; }
     }
 
     public static LocalWriteResult Create(DestinationLocation location, Guid operationId, byte[] content)
     {
-        if (operationId == Guid.Empty || content.Length > Limits.MaxRenderedCaptureBytes) return new(Rejected, "INVALID_CAPTURE");
+        if (operationId == Guid.Empty || content.Length > Limits.MaxRenderedCaptureBytes) return new(Rejected, ErrorCodes.InvalidCapture);
         bool created = false;
         try
         {
@@ -148,12 +148,12 @@ public static class SafeVault
             using var handle = OpenChild(chain, $"capture-{operationId:N}.md", GenericReadWrite, ShareRead, CreateNew, out int error, out _);
             if (handle.IsInvalid)
             {
-                return error is ErrorFileExists or ErrorAlreadyExists ? new(Unknown, "OPERATION_ALREADY_EXISTS") : new(Rejected, Map(error));
+                return error is ErrorFileExists or ErrorAlreadyExists ? new(Unknown, ErrorCodes.OperationAlreadyExists) : new(Rejected, Map(error));
             }
             created = true;
             var information = Info(handle);
             if ((information.Attributes & ReparsePointAttribute) != 0 || information.Links != 1)
-                return new(Partial, "UNSAFE_DESTINATION");
+                return new(Partial, ErrorCodes.UnsafeDestination);
             using var stream = new FileStream(handle, FileAccess.ReadWrite);
             stream.Write(content);
             stream.Flush(true);
@@ -161,10 +161,10 @@ public static class SafeVault
             byte[] actual = new byte[content.Length];
             stream.ReadExactly(actual);
             if (stream.Length != content.Length || !actual.AsSpan().SequenceEqual(content))
-                return new(Unknown, "WRITE_VERIFICATION_FAILED");
+                return new(Unknown, ErrorCodes.WriteVerificationFailed);
             return new(Confirmed, null);
         }
-        catch (Exception ex) when (Failure(ex, created, "UNSAFE_DESTINATION") is { } failure) { return failure; }
+        catch (Exception ex) when (Failure(ex, created, ErrorCodes.UnsafeDestination) is { } failure) { return failure; }
     }
 
     // Experimental until concurrency/failure-injection and independent audit gates pass.
@@ -183,19 +183,19 @@ public static class SafeVault
             changed = !existed;
             var information = Info(handle);
             if (!IsOrdinaryFile(information))
-                return new(changed ? Partial : Rejected, "UNSAFE_DESTINATION");
+                return new(changed ? Partial : Rejected, ErrorCodes.UnsafeDestination);
             using var stream = new FileStream(handle, FileAccess.ReadWrite);
-            if (stream.Length > ManagedNoteFormat.MaximumNoteBytes) return new(Rejected, "MANAGED_NOTE_TOO_LARGE");
+            if (stream.Length > ManagedNoteFormat.MaximumNoteBytes) return new(Rejected, ErrorCodes.ManagedNoteTooLarge);
             if (existed)
             {
                 prior = new byte[(int)stream.Length];
                 stream.ReadExactly(prior);
                 var operations = ManagedNoteFormat.Inspect(prior, sourceKey);
-                if (operations.Contains(operationId)) return new(Unknown, "OPERATION_ALREADY_EXISTS");
+                if (operations.Contains(operationId)) return new(Unknown, ErrorCodes.OperationAlreadyExists);
             }
             else prior = header;
             if (prior.Length + addition.Length > ManagedNoteFormat.MaximumNoteBytes)
-                return new(changed ? Partial : Rejected, "MANAGED_NOTE_TOO_LARGE");
+                return new(changed ? Partial : Rejected, ErrorCodes.ManagedNoteTooLarge);
             changed = true;
             if (!existed) stream.Write(prior);
             stream.Write(addition);
@@ -204,10 +204,10 @@ public static class SafeVault
             actual = new byte[prior.Length + addition.Length];
             stream.ReadExactly(actual);
             if (stream.Length != actual.Length || !actual.AsSpan(0, prior.Length).SequenceEqual(prior) ||
-                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new(Unknown, "WRITE_VERIFICATION_FAILED");
+                !actual.AsSpan(prior.Length).SequenceEqual(addition)) return new(Unknown, ErrorCodes.WriteVerificationFailed);
             return new(Confirmed, null);
         }
-        catch (Exception ex) when (Failure(ex, changed, "INVALID_CAPTURE") is { } failure) { return failure; }
+        catch (Exception ex) when (Failure(ex, changed, ErrorCodes.InvalidCapture) is { } failure) { return failure; }
         finally { Array.Clear(prior); Array.Clear(addition); Array.Clear(actual); }
     }
 
@@ -219,10 +219,10 @@ public static class SafeVault
         return exception switch
         {
             BeamKeepException known => new(status, known.Code),
-            UnauthorizedAccessException => new(status, "PERMISSION_DENIED"),
-            IOException => new(status, "DESTINATION_IO_ERROR"),
+            UnauthorizedAccessException => new(status, ErrorCodes.PermissionDenied),
+            IOException => new(status, ErrorCodes.DestinationIoError),
             ArgumentException => new(status, argumentCode),
-            NotSupportedException => new(status, "UNSAFE_DESTINATION"),
+            NotSupportedException => new(status, ErrorCodes.UnsafeDestination),
             _ => null
         };
     }
@@ -233,15 +233,15 @@ public static class SafeVault
             rootPath.StartsWith("\\\\", StringComparison.Ordinal) || rootPath.Length < 3 || rootPath[1] != ':' ||
             rootPath[2] != '\\' || rootPath[3..].Contains(':') || rootPath.Contains('/') ||
             folder is null || Path.IsPathRooted(folder) || folder.Contains(':'))
-            throw new BeamKeepException("UNSAFE_DESTINATION");
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
         var root = Path.GetFullPath(rootPath).TrimEnd('\\');
-        if (root.Length == 2) throw new BeamKeepException("UNSAFE_DESTINATION");
+        if (root.Length == 2) throw new BeamKeepException(ErrorCodes.UnsafeDestination);
         var relativeParts = folder.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
-        if (relativeParts.Any(InvalidComponent)) throw new BeamKeepException("UNSAFE_DESTINATION");
+        if (relativeParts.Any(InvalidComponent)) throw new BeamKeepException(ErrorCodes.UnsafeDestination);
         var drive = Path.GetPathRoot(root)!;
-        if (new DriveInfo(drive).DriveFormat != "NTFS") throw new BeamKeepException("UNSUPPORTED_FILESYSTEM");
+        if (new DriveInfo(drive).DriveFormat != "NTFS") throw new BeamKeepException(ErrorCodes.UnsupportedFilesystem);
         var rootParts = root[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
-        if (rootParts.Any(InvalidComponent)) throw new BeamKeepException("UNSAFE_DESTINATION");
+        if (rootParts.Any(InvalidComponent)) throw new BeamKeepException(ErrorCodes.UnsafeDestination);
         var chain = new DirectoryChain();
         try
         {
@@ -255,7 +255,7 @@ public static class SafeVault
             var rootInfo = Info(chain.Handles[^1]);
             chain.RootIdentity = Identity(rootInfo);
             if (expectedIdentity is not null && expectedIdentity != chain.RootIdentity)
-                throw new BeamKeepException("DESTINATION_CHANGED");
+                throw new BeamKeepException(ErrorCodes.DestinationChanged);
             foreach (var component in relativeParts)
             {
                 current = Path.Combine(current, component);
@@ -265,7 +265,7 @@ public static class SafeVault
             var destinationInfo = Info(chain.Handles[^1]);
             chain.DestinationIdentity = Identity(destinationInfo);
             if (expectedFolderIdentity is not null && expectedFolderIdentity != chain.DestinationIdentity)
-                throw new BeamKeepException("DESTINATION_CHANGED");
+                throw new BeamKeepException(ErrorCodes.DestinationChanged);
             BeforeChildOpen?.Invoke(chain.DestinationPath);
             return chain;
         }
@@ -289,7 +289,7 @@ public static class SafeVault
         {
             var info = Info(handle);
             if ((info.Attributes & DirectoryAttribute) == 0 || (info.Attributes & ReparsePointAttribute) != 0)
-                throw new BeamKeepException("UNSUPPORTED_REPARSE_POINT");
+                throw new BeamKeepException(ErrorCodes.UnsupportedReparsePoint);
             return handle;
         }
         catch { handle.Dispose(); throw; }
@@ -297,11 +297,11 @@ public static class SafeVault
 
     private static string Map(int code) => code switch
     {
-        ErrorFileNotFound or ErrorPathNotFound => "DESTINATION_UNAVAILABLE",
-        ErrorAccessDenied => "PERMISSION_DENIED",
-        ErrorSharingViolation or ErrorLockViolation => "DESTINATION_BUSY",
-        ErrorDiskFull => "DISK_FULL",
-        _ => "DESTINATION_IO_ERROR"
+        ErrorFileNotFound or ErrorPathNotFound => ErrorCodes.DestinationUnavailable,
+        ErrorAccessDenied => ErrorCodes.PermissionDenied,
+        ErrorSharingViolation or ErrorLockViolation => ErrorCodes.DestinationBusy,
+        ErrorDiskFull => ErrorCodes.DiskFull,
+        _ => ErrorCodes.DestinationIoError
     };
 
     // Mutate only ordinary files: one link, neither a directory nor a reparse point.
@@ -312,7 +312,7 @@ public static class SafeVault
 
     private static FileInformation Info(SafeFileHandle handle)
     {
-        if (!GetFileInformationByHandle(handle, out var info)) throw new BeamKeepException("DESTINATION_IO_ERROR");
+        if (!GetFileInformationByHandle(handle, out var info)) throw new BeamKeepException(ErrorCodes.DestinationIoError);
         return info;
     }
 
@@ -342,7 +342,7 @@ public static class SafeVault
     {
         if (name.Length < 3 || !char.IsAsciiLetter(name[0]) || name[1] != ':' || name[2] != '\\' || name.Contains('/') ||
             !string.Equals(Path.GetFullPath(name), name, StringComparison.Ordinal))
-            throw new BeamKeepException("UNSAFE_DESTINATION");
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
         return CreateFileW(@"\\?\" + name, access, share, security, disposition, attributes, template);
     }
 
@@ -353,11 +353,11 @@ public static class SafeVault
         out int error, out bool created)
     {
         if (name.Length is 0 or > 255 || InvalidComponent(name) || name.Contains('\\') || name.Contains('/') || name.Contains(':'))
-            throw new BeamKeepException("UNSAFE_DESTINATION");
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
         uint ntDisposition = disposition switch
         {
             CreateNew => NtFileCreate, OpenExisting => NtFileOpen, OpenAlways => NtFileOpenIf,
-            _ => throw new BeamKeepException("UNSAFE_DESTINATION")
+            _ => throw new BeamKeepException(ErrorCodes.UnsafeDestination)
         };
         var directory = chain.Handles[^1];
         bool referenced = false;

@@ -20,5 +20,6 @@ if (!(Test-Path 'extension\package.json')) { throw 'Required extension package m
     try { & npm.cmd test; if ($LASTEXITCODE -ne 0) { throw 'Browser unit tests failed' } } finally { Pop-Location }
 }
 & (Join-Path $PSScriptRoot 'scripts\check-ledger.ps1')
+& (Join-Path $PSScriptRoot 'scripts\check-error-inventory.ps1')
 # Release tooling needs PowerShell 7; it runs after every application suite.
 & (Join-Path $PSScriptRoot 'scripts\smoke-release-promotion.ps1')

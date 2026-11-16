@@ -193,3 +193,51 @@ These are planning decisions. “Provisional” means the named experiment may c
 - **Future extensibility:** Reuse state machine for other browser protocols.
 - **Confidence:** High.
 - **What changes it:** Real browser test disproves suspension/drop risk for supported runtime (still avoid timer promise).
+
+## D17 — Design vocabulary (accepted by the owner 2026-11-16)
+
+- **Decision / recommendation:** "Atomic" means all-or-nothing only (configuration replace, journal intent, compaction publish). The smallest reusable unit is a **primitive**; a closed, exhaustive table of primitives keyed by a stored ID is a **registry**; **composition** is putting primitives together at configuration time or at the composition root. Atomic Design's atom/molecule/organism terms may be used only inside the WPF settings app, labelled as UI vocabulary.
+- **Why:** BeamKeep's note appends are deliberately not atomic and report Partial; "make the writer atomic" would otherwise be ambiguous between "smaller" and "all-or-nothing", and the second changes failure semantics.
+- **Evidence:** the 2026-11-16 MolliKey composition redesign research report (session artifact `reports/MolliKey composition redesign for BeamKeep.md`, not tracked in git), "Atomic means uncuttable operations"; MolliKey uses "atomic" only transactionally.
+- **Alternatives:** Adopt Atomic Design terms project-wide; no fixed vocabulary.
+- **Trade-off:** Contributors familiar with Atomic Design must translate.
+- **Security effect:** Removes a review ambiguity on high-consequence write paths.
+- **Future extensibility:** Registry names give later phases one place to add a mode or adapter.
+- **Confidence:** High.
+- **What changes it:** Owner prefers different terms.
+
+## D18 — Closed-world data-driven design (accepted by the owner 2026-11-16)
+
+- **Decision / recommendation:** Configuration stores only stable IDs that select compiled registry entries. No expression language, templates, plugins or runtime schema interpreter. A JSON Schema, if added, is documentation and a build-time code source only.
+- **Why:** Gives MolliKey's "behaviour from data" benefits while preserving I2 (captured data never becomes config, paths or markup) and DEPENDENCY_POLICY's no-runtime-interpreter rule.
+- **Evidence:** Redesign report, "Everything is data versus no plugins"; MolliKey's sealed `Effect` + exhaustive `EffectSemantics`.
+- **Alternatives:** User templates, plugin packs, open rule engine.
+- **Trade-off:** New behaviour still requires a code change and release.
+- **Security effect:** No injection channel from configuration into code paths.
+- **Future extensibility:** New primitive = one registry entry plus "every X has Y" coverage checks.
+- **Confidence:** High.
+- **What changes it:** An owner-approved need that cannot be met by a compiled primitive.
+
+## D19 — Fail-closed configuration (accepted by the owner 2026-11-16)
+
+- **Decision / recommendation:** Unlike MolliKey, BeamKeep never falls back to `.previous` or an older configuration automatically; unreadable or invalid settings stop capture and editing until the user reloads or recovers.
+- **Why:** Capturing to a stale route is a silent misdelivery; a keyboard degrading gracefully is safe, a capture router is not.
+- **Evidence:** Current `ConfigurationEditor`/`ConfigurationStore` behaviour and C3 checks; redesign report, Conclusion.
+- **Alternatives:** MolliKey's generation fallback chain.
+- **Trade-off:** A corrupted file needs a user action to recover.
+- **Security effect:** No capture under configuration the user did not last approve.
+- **Future extensibility:** An explicit, user-confirmed "restore previous settings" action remains possible.
+- **Confidence:** High.
+- **What changes it:** Owner-approved recovery UX that keeps the user in the loop.
+
+## D20 — Test-runner spike before new test dependencies (accepted by the owner 2026-11-16)
+
+- **Decision / recommendation:** Keep the zero-dependency console `Check(bool, name)` harnesses until a spike shows xUnit v3 (or another runner) preserves every ledger-cited check name exactly. Mutation testing (Stryker.NET), snapshot tests (Verify) and property tests (FsCheck) wait on that spike; accepting a new snapshot counts as a reviewed re-baseline.
+- **Why:** `check-ledger.ps1` cites check names as literals; a runner migration that renames or drops them would silently weaken oracles.
+- **Evidence:** DEPENDENCY_POLICY row "Unit tests"; redesign report, "Assets, tools and skills".
+- **Alternatives:** Migrate now; never migrate.
+- **Trade-off:** Delays mutation-score baselines.
+- **Security effect:** Preserves oracle integrity.
+- **Future extensibility:** Spike output becomes the migration checklist.
+- **Confidence:** Medium.
+- **What changes it:** Spike result.

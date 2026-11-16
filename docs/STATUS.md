@@ -1,5 +1,7 @@
 # Engineering status
 
+Latest entry: **15 October 2026 — BeamKeep review and development toolkit**, at the end of this log. The review of `df61b75..16edfdd` found no actionable regressions; the existing build and full test script passed. The repository skill and two personal GitHub skills are ready. The GitHub plugin is installed and authenticated connector access to `teaamf/BeamKeep` is verified.
+
 Latest work: [6 October handoff, refactor and gap integration](HANDOFF.md). The source was refactored without changing behavior. A1–A3 compile to IL identical to the baseline. A4–A7 restructure high-consequence code and are READY_FOR_REQUIRED_REVIEW, not accepted. Added a shared [native protocol contract corpus](../contracts/native-protocol-v1/README.md) checked by both suites, a [requirements ledger](REQUIREMENTS_LEDGER.md) enforced by `test.ps1`, a manifest-permission test for invariants I1/I6, explicit PowerShell 7 preconditions and `CLAUDE.md`. Checked under Windows PowerShell 5.1: 43 core, 157 Windows and 42 extension checks pass, and the ledger check passes. Not run: the PS 7 release-promotion smoke, packaging, the installer and release gates (PS 7 is not installed). No package, installer or browser artifact was rebuilt or executed, so the 5 October artifact hashes below describe the previous source. The repository still has no commits. Details: [plan and results](REFACTOR_PLAN_2026-10-06.md). Follow-up: committed on branch `workflow-handoff-2026-10-06`. An independent review found no regression, and the refactor is accepted for its stated scope. Under the portable PowerShell 7.5.11 in `.tools\pwsh`, the full `test.ps1` passes, including the release-promotion smoke. Packaging the new source still needs owner approval. Open finding F5: the host should return `unknown` instead of exiting on unexpected exceptions. Second session (uncommitted, READY_FOR_REQUIRED_REVIEW): [filesystem and protocol hardening](HARDENING_PLAN_2026-10-06.md), with 43, 174 and 45 checks passing.
 
 Latest work: [5 October visual candidate](production/UI_CANDIDATE_STATUS.md). The Windows UI and popup now use symbols, concise labels, selection → place → note diagrams and expandable details. [Current illustrated guide](../output/ui/BeamKeep-Visual-Guide.html). The rebuilt unsigned installer has SHA-256 fb6d5eed139c0c09f0acdeba8f794a9a250c77be4a94444fce1e1d1385552fb6. Application regression checks, rendered popup fixtures, Windows UI observations and packaged-host smoke passed within their stated scope; beta/production qualification remains withheld. [Next milestone and journal risk](production/PRIVATE_BETA_CANDIDATE.md). The 3 October entry and older records below describe historical candidates.
@@ -249,3 +251,190 @@ Owner-approved but blocked by this session's permission policy ("unauthorized pe
 - stable Chrome/Edge testing
 
 None ran, and the registry is unchanged. Commands for the owner are in HANDOFF §9.
+
+## BeamKeep review and development toolkit - 2026-10-15
+
+Scope approved by the owner: read-only review of `df61b759e15057a1a3c442ff7ab0ae9c990e6614..16edfdd069098ba0bdaaed07c4b8993b2f71bf3c`, GitHub toolkit setup, and an instruction-only repository skill. HEAD remained `16edfdd`; the checkout was clean before this session. The review completed before the setup changed tracked documentation or added skill files.
+
+**Review: No findings.** Inspected the complete 43-file diff, surrounding implementation, callers, test additions, contract corpus, scripts, and documentation. Coverage included protocol bounds/validation, filesystem containment and long paths, configuration mutex/revision behavior, journal authentication/replay protection and staged compaction, extension lifecycle behavior, and tooling. No discrete introduced regression met the actionable-findings criteria. This was a direct agent review with prior project records available, not a blind fresh-context evaluation or external security sign-off.
+
+**Done and checked:**
+
+- `build.ps1` under bundled PowerShell 7.5.11: host and WPF builds passed with 0 warnings/errors; TypeScript and extension bundling passed. npm emitted the existing unknown `allow-scripts` configuration warning. [Build log](../artifacts/review-toolkit-build-unrestricted-2026-10-15.log).
+- Full `test.ps1`: **43 core, 197 Windows integration, and 45 extension checks passed**; ledger verified **34 requirements and 152 cited checks**; both synthetic release-promotion assertions passed. The namespace campaign exercised 381 writes (82 confirmed), 3 junction swaps and 3 folder swaps. [Test log](../artifacts/review-toolkit-tests-2026-10-15.log).
+- Actual toolchain: .NET SDK 10.0.401, PowerShell 7.5.11, Node v24.16.0. Locked restores were retained. An initial sandboxed build and its diagnostic rerun failed with `Build FAILED`, 0 compiler errors; the unchanged build passed with normal process access. Both failed logs remain in `artifacts/`.
+- Created [beamkeep-development](../.agents/skills/beamkeep-development/SKILL.md), with UI metadata, automatic discovery enabled, and no scripts or runtime dependencies. It routes engineering tasks through existing project sources, keeps reviews read-only, documents locked build/test commands, preserves compatibility/replay/privacy invariants, and retains high-consequence evidence requirements and existing approval boundaries.
+- The bundled skill validator passed for the new repository skill and both curated skills. All 7 repository skill links resolve. Manual routing walkthroughs covered development, explicit-range review, a clean checkout without a target, an unrelated Windows project, and product-use capture. [Routing check record](../artifacts/review-toolkit-skill-routing-2026-10-15.md). These were author checks, not independent model evaluations.
+- Installed `gh-address-comments` and `gh-fix-ci` from `openai/skills` into the default personal Codex skills folder, preserving existing installations. They are available on the next turn. The custom BeamKeep skill stays in this repository.
+- GitHub CLI authentication and read-only access to `teaamf/BeamKeep` were verified. The default branch is `main`; the repository currently has no Actions workflows. No PR, issue, comment, or remote repository state was changed.
+
+**GitHub plugin installed and verified:** the plugin changed to installed during this session, and its local manifest confirms version `0.1.12-5f7cd798dc99`. Connector tools became available before delivery. Authenticated-profile lookup confirmed account `teaamf`, and repository metadata lookup through the connector succeeded for private repository `teaamf/BeamKeep`, with default branch `main` and read access. Both connector and CLI repository access are now verified; no connection blocker remains. No permission settings or remote repository state were changed.
+
+**Not run or claimed:** no new physical power-loss or process-kill compaction campaign, cross-process compaction races, ceiling benchmark, stable Chrome/Edge qualification, installer lifecycle, UIA rerun, runtime egress observation, packaging, signing, publishing, or release promotion. The promotion assertions above used synthetic workspace fixtures. No product qualification or independent-acceptance status was advanced. Application source, protocol values, persisted formats, acceptance checks, and lockfiles are unchanged; no application fixes, commits, pushes, or host registration were performed.
+
+Next ready action: invoke `$beamkeep-development` for the next engineering task. The installed GitHub connector and the two personal GitHub skills can support separately scoped PR/CI work; no follow-up installation or connection is required for this setup.
+
+## BeamKeep hands-on app scenarios - 2026-10-16
+
+The owner requested broad use of the app through computer-use, then approved registration of the existing development host and a disposable browser profile. Work spanned 15-16 October on source `16edfdd069098ba0bdaaed07c4b8993b2f71bf3c`; the original checkout and its uncommitted toolkit work were preserved. [Scenario report](audits/APP_SCENARIOS_2026-10-16.md).
+
+**Checked:** 42 grouped exploratory desktop scenarios: **41 passed and one exposed a crash**. Coverage included configured and empty first-run UI, successful authorization of all three destination modes, Unicode drafts, both picker cancellations, routing validation and preview, default/rule changes and Undo, ordering, stale-window save and Undo refusal, restart persistence, compact layout, locked/missing/replaced destinations, invalid note encoding, the 16 MiB limit, and malformed-settings startup/reload recovery. These are scoped manual observations, not acceptance-test counts. The UI fixture and existing guarded restoration tool rebuilt with locked restores and zero warnings/errors; SDK 10.0.401, PowerShell 7.5.11 and Node v24.16.0 were observed. The apphost-launched UI fixture used installed .NET 10.0.11, as identified by its crash event.
+
+**Confirmed defect [P2]:** if a settings file becomes malformed after a valid window is open, clicking Use as default terminates the settings process with an uncaught `JsonReaderException`. The stack reaches `ConfigurationStore.Save`'s revision reload and the exception filter in `SettingsWindow.cs:124`. Startup and Reload fail gracefully; this commit path does not. The same filter and revision-load path exist at `df61b75`, so this is a pre-existing defect, not a regression introduced by either previously reviewed range or PR #1. [Recorded event and stack](../artifacts/hands-on-2026-10-15/settings-corruption-crash-events.json). No application fix or acceptance-test change was made.
+
+**Browser/native setup checked:** the real extension loaded with its expected ID in a disposable Chrome for Testing 152.0.7977.82 profile, and its Connect UI reported Windows companion is connected. The existing packaged-host smoke separately passed handshake/clean stdout, unapproved-origin refusal and truncated-input handling. [Host log](../artifacts/hands-on-2026-10-15/packaged-host-smoke.log). Chrome for Testing is not stable Chrome/Edge qualification. The installed Playwright runtime supported page inspection after the CLI download failed on npm DNS; normal process access resolved restricted-process loopback access.
+
+**Blocked/unrun:** Computer Use stopped browser interaction because it could not confidently determine the current browser URL to enforce policy. That safeguard was not bypassed. No browser capture command or browser-to-note save was completed. Shortcut/context-menu delivery, chooser delivery/cancel/expiry, iframe and editable/password selection, worker/browser restarts, disconnect recovery and Check last save after a real capture remain unverified here. Obsidian/sync, OneDrive, Narrator, wider DPI/contrast checks, installers, ceiling benchmarks and physical fault qualification were not run. The full regression suite was not repeated in this hands-on phase; prior review/CI evidence remains separate.
+
+**Restored and retained:** the original empty live settings (revision 12) were restored with the existing revision guard at **revision 17**, then verified in the reopened actual app. The isolated fixture retains its original settings semantics at revision 15; temporary malformed files were restored byte-for-byte. Its synthetic vault file inventory/hashes match the pre-fault snapshot, and its original folder identity was restored. The browser vault's only Markdown fixture retains its initial hash. No notes or replay-protection records were deleted or rolled back. [Restoration assertions](../artifacts/hands-on-2026-10-15/restoration-verification.json), [desktop observations](../artifacts/hands-on-2026-10-15/desktop-observations.txt), [artifact hashes](../artifacts/hands-on-2026-10-15/tested-artifact-hashes.json).
+
+The disposable browser and loopback server are closed; profiles remain under ignored session artifacts. Small browser harnesses/evidence remain uncommitted under `output/playwright/beamkeep-2026-10-15`. The approved Chrome/Edge development-host registration remains, pointing to the existing packaged host; it was not removed because the real registry's pre-registration state was not authoritatively snapshotted. No installer, application source edit, protocol/format change, commit, push, PR change or posted review comment occurred during this phase. No qualification status was advanced. Remaining work is a separately scoped crash fix and browser capture testing on a surface whose URL Computer Use can verify.
+
+## MolliKey composition redesign research - 2026-11-16
+
+Research only; no product code, tests, config or contracts changed.
+
+- **Checked:** read MolliKey (read-only), its 18 Jul 2026 naming transcript, and BeamKeep's code, contracts, ledger and tests. Produced `reports/MolliKey composition redesign for BeamKeep.md` (target architecture, pattern mapping, frozen-contract table, eight-phase plan) with supporting notes in `research_notes/MolliKey composition redesign for BeamKeep/`.
+- **Found (unfixed):** P2 — `SettingsWindow.cs:124` catch filter misses the `JsonException` raised by the revision reload in `ConfigurationStore.Save`, so "Use as default" can crash when the settings file turns malformed while the window is open. Proposed as Phase 0.
+- **Unchecked:** DOMAIN_MODEL, WINDOWS_ARCHITECTURE, UX_ARCHITECTURE, REFACTOR_PLAN and HARDENING_PLAN not reconciled with the plan; no full wire error-code inventory; `File.Replace` power-loss durability unestablished.
+- **Not run:** build.ps1, test.ps1, packaging.
+
+## Redesign Phase 0: settings crash fix and proposed decisions - 2026-11-16
+
+Owner asked to start Phase 0 of the [redesign plan](../reports/MolliKey%20composition%20redesign%20for%20BeamKeep.md). Configuration code is high consequence, so this finishes as **READY_FOR_REQUIRED_REVIEW**, not accepted. Nothing committed.
+
+**Changed:**
+- `ConfigurationEditor` (BeamKeep.Windows, used only by the settings app and tests): `Commit` and `Undo` now turn a `JsonException` from the store's revision reload into `BeamKeepException("CONFIGURATION_UNREADABLE")`. The store still refuses before writing; no store, host, protocol, journal or persisted-format code changed. The new code is app-local and never reaches the wire.
+- `SettingsWindow.Commit`: message for `CONFIGURATION_UNREADABLE` ("Saved settings changed and can no longer be read. Nothing was overwritten…") and `JsonException` added to the fallback filter as defence in depth.
+- Two new checks: `settings that become unreadable after opening refuse a commit without replacement` and `… refuse an undo without replacement`, cited under ledger row C3.
+- DECISION_LOG D17–D20 added as **proposed, awaiting owner acceptance**: vocabulary, closed-world data-driven design, fail-closed configuration, test-runner spike.
+
+**Checked:** core 43/43, Windows 199/199 (197 previous + 2 new), extension `npm test` pass, ledger check (34 requirements, 154 cited checks), release-promotion smoke pass, WPF app build 0 warnings/0 errors. SDK 10.0.401, PowerShell 7.5.11.
+
+**Deviation:** `test.ps1` as written failed because Windows Application Control blocked the freshly built unsigned test apphost (`BeamKeep.Core.Tests.exe`). The same assemblies were run through the pinned `.tools\dotnet\dotnet.exe <dll>` and the remaining `test.ps1` steps were run individually. No check was skipped or changed.
+
+**Unchecked / not run:** the new UI message was not observed in the running app; no independent review yet; installer, packaging and browser capture not run.
+
+**Retry of `test.ps1` as written (same day):** core 43/43 passed this time, then Windows Smart App Control (Code Integrity events 3077/3118) blocked loading the freshly built `tests\BeamKeep.Windows.Tests\bin\Debug\net10.0-windows\BeamKeep.Windows.Tests.dll`. A direct retry of that file was blocked again. Smart App Control is a system security setting and was not changed or bypassed. The 199/199 Windows result above comes from the same source built for `win-x64`, which was allowed to load. So `test.ps1` has still not completed end to end on this machine for this change.
+
+**Third run of `test.ps1` (after a restart):** the registry still reported Smart App Control on (`VerifiedAndReputablePolicyState = 1`). Core 43/43 passed, then the same Windows test assembly was blocked again. `test.ps1` has still not completed end to end; the 199/199 `win-x64` result above remains the Windows evidence.
+
+**Fourth run of `test.ps1`, complete:** after the owner switched Smart App Control off (`VerifiedAndReputablePolicyState = 0`), `test.ps1` ran unmodified end to end under PowerShell 7.5.11, exit 0. Results: core 43/43, Windows 199/199, extension 45 pass / 0 fail, ledger (34 requirements, 154 cited checks), release-promotion smoke pass. This supersedes the earlier partial runs. Phase 0 remains **READY_FOR_REQUIRED_REVIEW**, uncommitted; D17–D20 await owner acceptance.
+
+## Redesign Phase 1 (characterize), first slice - 2026-11-16
+
+Additive only: no product source changed in this slice. Nothing committed.
+
+**Added:**
+- [ERROR_CODE_INVENTORY.md](production-plan/ERROR_CODE_INVENTORY.md): every error code literal in product source (51), grouped by area, with reach (wire, app, shared, extension, internal), origin and outcome. It describes current behaviour and is not part of the protocol contract.
+- `scripts/check-error-inventory.ps1`, run by `test.ps1` after the ledger check: fails when a source code is missing from the inventory or an inventory row names a code no longer in source.
+- Golden checks: `golden quote rendering is byte-stable`, `golden quote rendering with host fallback and frame is byte-stable` (core, ledger I2); `golden configuration serialization is byte-stable`, `golden configuration bytes load back unchanged` (Windows, ledger C1). Any future mismatch is a persisted-format change and needs owner review, not a re-baseline.
+
+**Checked:** full `test.ps1` exit 0 with Smart App Control off: core 45/45, Windows 201/201, extension 45/0, ledger 34 requirements / 158 cited checks, error inventory pass, release smoke pass.
+
+**Not done in this slice (rest of Phase 1):** golden fixtures for journal records and the routing corpus, an independent disk oracle, and registry "every X has Y" checks. The per-call-site outcome of `SafeVault` codes is summarised, not enumerated.
+
+## Redesign Phase 1 (characterize), completed - 2026-11-16
+
+Additive only: tests, one check script and docs. No product source changed. Nothing committed.
+
+**Added since the first slice:**
+- `golden routing corpus outcomes are stable` (core, ledger R1): 15 cases covering exact, upper-case, subdomain, exact-before-broad, exact-only boundary, internationalized host, suffix spoof, disabled rule, frame routing, opaque frame, explicit choice, explicit unknown, default fallback, invalid capture and invalid configuration.
+- `golden journal record members and order are stable` (ledger I7 row): pins intent and terminal member names and order, the MAC shape and journal version 1 without depending on the per-user key.
+- Registry characterization (ledger C1): `every stored write mode ID is frozen and has complete presentation`, `every write mode is accepted by configuration validation`, `unknown write mode is refused by validation and the adapter`, `adapter registry accepts exactly the stored markdown ID and its alias`.
+- Independent disk oracle (ledger D1): `independent read-back: a confirmed new note holds exactly the rendered entry` and `independent read-back: a grouped note holds exactly its header and verified capture blocks`. The grouped check uses a test-owned reader of the v1 managed-note format, not `ManagedNoteFormat.Inspect`.
+
+**Checked:** full `test.ps1` exit 0: core 46/46, Windows 208/208, extension 45/0, ledger 34 requirements / 166 cited checks, error inventory pass, release smoke pass.
+
+**Phase 1 exit criteria:** new checks pass and are cited in the ledger; every pre-existing check still passes unchanged (the original 43 core and 197 Windows checks are all present). Met.
+
+**Unchecked:** append-to-existing-note bytes have no independent read-back oracle yet; per-call-site `SafeVault` outcomes remain summarised. No independent review of Phases 0–1. D17–D20 still await owner acceptance. Phase 2 (catalogs) should not start until they are accepted, since it introduces the registries D17/D18 define.
+
+## Phase 0–1 self-review and fixes - 2026-11-16
+
+A same-session code review (high effort, not independent) of the uncommitted Phase 0–1 diff found 7 issues; 6 fixed, 1 left for review. Nothing committed.
+
+**Fixed:**
+- Settings that are valid JSON but fail validation after the window opened (or are oversized, or a reparse point) were reported as "Check names and domains". `ConfigurationEditor` now validates the edit itself first, so `INVALID_CONFIGURATION` still means a bad edit, and maps a store refusal on the reload to `CONFIGURATION_UNREADABLE`. New check: `settings that become invalid after opening refuse a commit as unreadable without replacement` (ledger C3).
+- Undo now shows the unreadable-settings message instead of the generic one.
+- The now-unreachable `JsonException` branch in `SettingsWindow.Commit` was removed.
+- `check-error-inventory.ps1` matches codes case-sensitively.
+- The write-mode registry check compares the ID set, not UI order.
+- The journal-shape check fails by name instead of aborting the harness when a record shape changes.
+- Added `independent read-back: an existing note holds its prior bytes, one separator and the entry in its newline style` (ledger D1), covering empty, no-newline, one-newline, blank-line and CRLF notes.
+
+**Left for review:** `ConfigurationStore.Load` still lets raw `JsonException` escape, so each caller needs its own catch. Normalizing it in the store would close the class but changes high-consequence code that the host also uses.
+
+**Checked:** full `test.ps1` exit 0: core 46/46, Windows 210/210, extension 45/0, ledger 34 requirements / 168 cited checks, error inventory pass, release smoke pass; WPF app build 0 warnings / 0 errors. The new UI messages were not observed in the running app.
+
+## Independent review of Phases 0–1 - 2026-11-16
+
+A separate, read-only reviewer with no session context reviewed the uncommitted diff. **Verdict: ACCEPT_WITH_NOTES** — crash fix correct, no frozen contract changed (nothing under `contracts/` or the extension; `CONFIGURATION_UNREADABLE` has one caller, the settings window, and cannot reach the wire), no check removed or renamed (`git diff -U0` shows only additions in test files), all new checks cited, full `test.ps1` passed in its run. It did not run the WPF app.
+
+**Notes acted on:**
+- P2: `check-error-inventory.ps1` could pass when a code's row was deleted but the code appeared elsewhere, when an upper-case Core form was renamed, or when a row's first cell had no backticked code. Rewritten to parse table rows; each of those cases plus a plain stale row was shown to fail on a scratch copy, and the real inventory passes.
+- P3: single-word codes passed to `BeamKeepException` or a write result are now collected too.
+- P3: new check `an invalid edit is reported as invalid even when saved settings are unreadable` (ledger C3) pins the validate-first order.
+- P3: the grouped-note read-back now also checks the second block's ID and content.
+- P3: `golden journal record members and order are stable` moved from ledger I7 to D5.
+- P3: D17's evidence no longer links to the untracked `reports/` folder.
+- P3 accepted and documented in the inventory's Gaps: two rare store write-step refusals also surface as `CONFIGURATION_UNREADABLE`; both refuse before any write.
+
+**Checked:** full `test.ps1` exit 0: core 46/46, Windows 211/211, extension 45/0, ledger 34 requirements / 169 cited checks, error inventory pass (51 source codes, 49 rows), release smoke pass.
+
+**Status:** Phases 0–1 reviewed; still uncommitted pending owner approval. D17–D20 still proposed.
+
+## Redesign Phase 2, first item: extension limits from the contract - 2026-11-16
+
+The one Phase 2 item that does not depend on decisions D17/D18. No wire value changed; `contracts/` untouched. Extension protocol code is high consequence, so this finishes as **READY_FOR_REQUIRED_REVIEW**. Nothing committed.
+
+**Changed:** `extension/src/protocol.ts` imports `contracts/native-protocol-v1/limits.json` (bundled by esbuild; `resolveJsonModule` added to `extension/tsconfig.json`) and uses it for the label, error-code, destination-count, destination-ID, text, UTF-8 byte, title and URL limits. `STATUSES` keeps its literal type; the existing contract test still pins it to the corpus. The `500000` whole-capture margin is not a corpus value and stays as is.
+
+**Added:** extension test `extension protocol limits come from the shared contract, not hand-mirrored literals` (ledger P1). Shown to flag a reintroduced `8192`.
+
+**Checked:** `npm run build` (tsc type check and esbuild bundle) passes; full `test.ps1` exit 0 with extension 46/0 and all other suites unchanged. Existing boundary checks (`extension capture limits hold at each contract boundary`) pass, so behaviour at each limit is unchanged.
+
+**Not run:** the built extension in a browser.
+
+**Independent review of the extension limits change (same day): ACCEPT_WITH_NOTES**, no P0–P2. Verified: all 10 replacements keep the same value and `<=`; the error-code RegExp is equivalent (same anchors, no flags); esbuild inlines `limits.json` into `dist/background.js` with no fetch or file access, and packaging copies only `extension/dist`; nothing under `contracts/`, Core or Host changed; no existing test removed. P3 notes acted on: the guard now also rejects exponent, hex/octal/binary and `**` forms in `protocol.ts` (each shown to be caught), and its message says where unrelated constants belong. The `500000` margin remains, as before. Full `test.ps1` exit 0 (core 46, Windows 211, extension 46/0, 170 cited checks). Still uncommitted.
+
+## Decisions accepted; plan reconciled; Phase 2 error-code catalog - 2026-11-16
+
+**Owner decision:** D17–D20 accepted ("Accept all four"); the decision log now marks them accepted.
+
+**Reconciliation:** [REDESIGN_RECONCILIATION_2026-11-16.md](production-plan/REDESIGN_RECONCILIATION_2026-11-16.md) checks the plan against DOMAIN_MODEL, WINDOWS_ARCHITECTURE, UX_ARCHITECTURE and the 6 October refactor and hardening plans. Changes to the plan: Phase 3 keeps **both** validation points (REFACTOR_PLAN keeps them separate as defense in depth); `WriteModes` already is the write-mode registry, so Phase 2 adds nothing parallel; Phase 5 must re-run the UIA audit and hands-on scenarios; Phase 4 must keep the hardening test seams and handle-relative opens.
+
+**Phase 2 change:** new `BeamKeep.Core.ErrorCodes` — 41 upper-case code constants plus `All`, following the existing `ProtocolStatus`/`Limits` pattern. 145 string literals in 9 files (Windows, App) now use the constants. Values are unchanged; Core lower-case validation codes are untouched.
+
+**Oracle — compiled IL equivalence** (refactor-plan O-A2 style). Release builds before and after were compared method by method with a scratch comparer (`System.Reflection.Metadata`) that resolves every IL token and signature to names: `BeamKeep.Windows.dll` 349/349, `BeamKeep.Host.dll` 5/5, `BeamKeep.App.dll` 154/154 and `BeamKeep.Core.dll` 217/217 existing methods are identical; the only additions are `ErrorCodes.get_All` and its static constructor. **Oracle challenged:** planting `JOURNAL_BUSY` → `JOURNAL_BUSX` flagged exactly `OperationJournal.Begin` and `Compact`; restored and re-compared clean.
+
+**Added checks** (ledger P1): `error code catalog lists every constant once and each is wire-safe`, `core validation codes that the host also raises map onto the catalog`.
+
+**Checked:** full `test.ps1` exit 0: core 48/48, Windows 211/211, extension 46/0, ledger 34 requirements / 172 cited checks, error inventory pass, release smoke pass.
+
+**Assurance:** behaviour-preserving by IL evidence, but it touches high-consequence files, so **READY_FOR_REQUIRED_REVIEW**. Nothing committed.
+
+**Rest of Phase 2:** settings-app and extension messages are still per-site `switch` tables keyed by these codes; moving them into one message table is next. Extension guidance keys stay TypeScript strings until a generated cross-language source is designed.
+
+**Phase 2, settings message table (same day):** new `BeamKeep.Windows.SettingsMessages` holds the settings app's error text for save, undo, destination check and destination authorization, keyed by `ErrorCodes`. `SettingsWindow.cs` and `SettingsWindow.Destinations.cs` now call it instead of four inline `switch` tables and three literal fallbacks. **Verbatim evidence:** a scratch literal comparison shows the 20 distinct strings removed from the two window files equal exactly the 20 strings in the table, with nothing added to the window files. Undo behaviour is unchanged (changed → its own text, unreadable → its own text, any other failure → the general text). New checks: `settings message table keeps the exact wording for each code` (ledger C3) and `every catalog code has fixed settings text that names no code, path or URL` (ledger I7). Full `test.ps1` exit 0: core 48/48, Windows 213/213, extension 46/0, 174 cited checks, inventory and release smoke pass; Release app build 0 warnings / 0 errors. **Not done:** the app was not run, so the messages were not observed on screen; `check-uia-names.ps1` and the UIA audit were not run. READY_FOR_REQUIRED_REVIEW; nothing committed.
+
+**Phase 2 status:** error-code catalog and settings message table done; extension limits from the contract done. Remaining: extension guidance keyed by error codes (TypeScript) still mirrors codes by hand; a generated cross-language source needs its own design.
+
+**Independent review of the error-code catalog and message table (same day): ACCEPT_WITH_NOTES**, no P0/P1. Verified by substituting each `ErrorCodes.X` back to its literal: all Windows files are byte-identical to HEAD apart from the reviewed Phase 0–1 change; constants unique and correctly named; nothing under `contracts/`, Host or Core changed beyond the new file; settings wording verbatim on every branch including fallbacks; undo behaviour unchanged; no test lines removed; full `test.ps1` passed; no lock file changed. Acted on:
+- **P2:** the catalog was called "closed" but lacked six Core codes the host upper-cases onto the wire (`INVALID_TEXT`, `INVALID_TITLE`, `INVALID_PAGE_URL`, `INVALID_FRAME_URL`, `INVALID_TIMESTAMP`, `UNKNOWN_DESTINATION`). Added (47 constants; values already on the wire, no wire change). The new check that hard-coded two codes was replaced before commit by `every core validation and routing code maps onto the catalog when upper-cased`, which drives all eight Core refusals and requires each upper-cased code in the catalog (ledger P1).
+- **P3:** the settings-text check now rejects any catalog code, `/`, `\`, `://` and drive-letter forms in every message.
+- **P3:** removed the unused `using BeamKeep.Core;` added to `SettingsWindow.cs`.
+
+Full `test.ps1` exit 0: core 48/48, Windows 213/213, extension 46/0, 174 cited checks, inventory (57 source codes) and release smoke pass; Release app build 0/0. Nothing committed.
+
+## Redesign Phase 3, first slice: validators pinned, Capture.cs split - 2026-11-16
+
+Per the reconciliation, both validation points stay. Nothing committed.
+
+**Characterization:** `both configuration validators agree on shared rules and the store is stricter on adapter, mode and limits` (ledger C1) runs 14 configurations through `ConfigurationStore.Validate` and `RoutingEngine.Resolve` and pins today's outcomes: both refuse schema version, revision, duplicate or empty IDs and labels, invalid rule hosts, dangling rule or default destinations; only the store refuses unsupported adapters or modes, over-long labels and too many destinations, where routing still resolves. Any later sharing of rule primitives must keep this table identical.
+
+**Move-only split:** `src/BeamKeep.Core/Capture.cs` is now `UrlNormalizer.cs`, `CapturePolicy.cs`, `RoutingEngine.cs` and `QuoteRenderer.cs`, one type each; the split script asserted no content was lost. **IL evidence:** Release builds before and after, compared with the token-resolving comparer: Core 219/219, Windows 353/353, Host 5/5, App 154/154 methods identical, none added or removed. `scripts/build-tip-review.py` now cites `RoutingEngine.cs`; dated audit reports (`BOUNDARY_AUDIT`, `BROWSER_AUDIT`, `TIP_REVIEW`) keep their historical `Capture.cs` links.
+
+**Checked:** full `test.ps1` exit 0: core 48/48, Windows 214/214, extension 46/0, 175 cited checks, inventory and release smoke pass.
+
+**Not done in Phase 3:** sharing rule primitives between the validators and `CompiledConfiguration`. Both change code paths on the configuration boundary and would need owner approval if any code or order changed; the corpus above is the oracle for them.

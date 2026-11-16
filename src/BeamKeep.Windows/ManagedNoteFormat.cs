@@ -27,27 +27,27 @@ public static class ManagedNoteFormat
     public static IReadOnlySet<Guid> Inspect(byte[] note, string key)
     {
         var header = Header(key);
-        if (note.Length > MaximumNoteBytes || !note.AsSpan().StartsWith(header)) throw new BeamKeepException("MANAGED_NOTE_CHANGED");
+        if (note.Length > MaximumNoteBytes || !note.AsSpan().StartsWith(header)) throw new BeamKeepException(ErrorCodes.ManagedNoteChanged);
         int offset = header.Length;
         var operations = new HashSet<Guid>();
         var suffix = Utf8.GetBytes("\n<!-- beamkeep-capture-end -->\n");
         while (offset < note.Length)
         {
             int newline = Array.IndexOf(note, (byte)'\n', offset);
-            if (newline < 0 || newline - offset > 200) throw new BeamKeepException("MANAGED_NOTE_INCOMPLETE");
+            if (newline < 0 || newline - offset > 200) throw new BeamKeepException(ErrorCodes.ManagedNoteIncomplete);
             string line;
             try { line = Utf8.GetString(note, offset, newline - offset); }
-            catch (DecoderFallbackException) { throw new BeamKeepException("MANAGED_NOTE_CHANGED"); }
+            catch (DecoderFallbackException) { throw new BeamKeepException(ErrorCodes.ManagedNoteChanged); }
             const string prefix = "<!-- beamkeep-capture-v1:";
-            if (!line.StartsWith(prefix, StringComparison.Ordinal) || !line.EndsWith(" -->", StringComparison.Ordinal)) throw new BeamKeepException("MANAGED_NOTE_CHANGED");
+            if (!line.StartsWith(prefix, StringComparison.Ordinal) || !line.EndsWith(" -->", StringComparison.Ordinal)) throw new BeamKeepException(ErrorCodes.ManagedNoteChanged);
             var parts = line[prefix.Length..^4].Split(':');
             if (parts.Length != 3 || !Guid.TryParseExact(parts[0], "N", out var id) || id == Guid.Empty || !operations.Add(id) ||
                 !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int length) || length is <= 0 or > Limits.MaxRenderedCaptureBytes)
-                throw new BeamKeepException("MANAGED_NOTE_CHANGED");
+                throw new BeamKeepException(ErrorCodes.ManagedNoteChanged);
             offset = newline + 1;
-            if (length > note.Length - offset || suffix.Length > note.Length - offset - length) throw new BeamKeepException("MANAGED_NOTE_INCOMPLETE");
+            if (length > note.Length - offset || suffix.Length > note.Length - offset - length) throw new BeamKeepException(ErrorCodes.ManagedNoteIncomplete);
             var digest = Convert.ToHexString(SHA256.HashData(note.AsSpan(offset, length))).ToLowerInvariant();
-            if (digest != parts[2] || !note.AsSpan(offset + length, suffix.Length).SequenceEqual(suffix)) throw new BeamKeepException("MANAGED_NOTE_CHANGED");
+            if (digest != parts[2] || !note.AsSpan(offset + length, suffix.Length).SequenceEqual(suffix)) throw new BeamKeepException(ErrorCodes.ManagedNoteChanged);
             offset += length + suffix.Length;
         }
         return operations;

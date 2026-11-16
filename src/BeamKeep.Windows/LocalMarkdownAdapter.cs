@@ -13,14 +13,14 @@ public static class LocalMarkdownAdapter
 
     public static LocalWriteResult Deliver(DestinationProfile destination, DestinationLocation location, CapturePayload capture, string? dataDirectory = null)
     {
-        if (!Supports(destination.AdapterId)) return new(Rejected, "UNSUPPORTED_ADAPTER");
-        if (!WriteModes.Supports(destination.Mode)) return new(Rejected, "UNSUPPORTED_WRITE_MODE");
-        if (destination.Mode == WriteModes.ExistingNote && dataDirectory is null) return new(Rejected, "SETUP_REQUIRED");
+        if (!Supports(destination.AdapterId)) return new(Rejected, ErrorCodes.UnsupportedAdapter);
+        if (!WriteModes.Supports(destination.Mode)) return new(Rejected, ErrorCodes.UnsupportedWriteMode);
+        if (destination.Mode == WriteModes.ExistingNote && dataDirectory is null) return new(Rejected, ErrorCodes.SetupRequired);
         SourceIdentity? source = null;
         if (destination.Mode == WriteModes.GroupBySource)
         {
             var url = capture.FrameUrl ?? capture.PageUrl;
-            if (!UrlNormalizer.TryNormalize(url, out _)) return new(Rejected, "UNSUPPORTED_APPEND_SOURCE");
+            if (!UrlNormalizer.TryNormalize(url, out _)) return new(Rejected, ErrorCodes.UnsupportedAppendSource);
             source = SourceIdentity.FromUrl(url);
         }
         var bytes = new UTF8Encoding(false, true).GetBytes(QuoteRenderer.Render(capture));

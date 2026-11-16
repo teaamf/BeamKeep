@@ -35,7 +35,7 @@ public sealed class NativeSession
             uint length = BinaryPrimitives.ReadUInt32LittleEndian(prefix);
             if (length is 0 or > MaximumRequestBytes)
             {
-                await WriteAsync(output, new(1, Guid.Empty, Rejected, "INVALID_MESSAGE_SIZE"), cancellationToken);
+                await WriteAsync(output, new(1, Guid.Empty, Rejected, ErrorCodes.InvalidMessageSize), cancellationToken);
                 return;
             }
             byte[] message = new byte[length];
@@ -55,7 +55,7 @@ public sealed class NativeSession
                 response = Handle(request);
             }
             catch (Exception ex) when (ex is JsonException or DecoderFallbackException or ArgumentException)
-            { response = new(1, requestId, Rejected, "INVALID_MESSAGE"); }
+            { response = new(1, requestId, Rejected, ErrorCodes.InvalidMessage); }
             finally { Array.Clear(message); }
             await WriteAsync(output, response, cancellationToken);
         }
@@ -65,14 +65,14 @@ public sealed class NativeSession
     // configuration, capture validity, route and finally journaled delivery.
     public NativeResponse Handle(NativeRequest request)
     {
-        if (request.ProtocolVersion != 1) return Reject(request, "UNSUPPORTED_PROTOCOL");
-        if (request.RequestId == Guid.Empty) return Reject(request, "INVALID_REQUEST_ID");
+        if (request.ProtocolVersion != 1) return Reject(request, ErrorCodes.UnsupportedProtocol);
+        if (request.RequestId == Guid.Empty) return Reject(request, ErrorCodes.InvalidRequestId);
         if (request.Operation == "handshake")
-            return request.Capture is null && request.DestinationId is null && request.OperationId is null ? new(1, request.RequestId, Ready) : Reject(request, "INVALID_MESSAGE");
+            return request.Capture is null && request.DestinationId is null && request.OperationId is null ? new(1, request.RequestId, Ready) : Reject(request, ErrorCodes.InvalidMessage);
         if (request.Operation == "status") return HandleStatus(request);
-        if (request.OperationId is not null) return Reject(request, "INVALID_MESSAGE");
-        if (request.Operation is not ("capture" or "destinations")) return Reject(request, "UNKNOWN_OPERATION");
-        if (request.Operation == "destinations" && (request.Capture is not null || request.DestinationId is not null)) return Reject(request, "INVALID_MESSAGE");
+        if (request.OperationId is not null) return Reject(request, ErrorCodes.InvalidMessage);
+        if (request.Operation is not ("capture" or "destinations")) return Reject(request, ErrorCodes.UnknownOperation);
+        if (request.Operation == "destinations" && (request.Capture is not null || request.DestinationId is not null)) return Reject(request, ErrorCodes.InvalidMessage);
         var (configuration, loadError) = LoadConfiguration();
         if (configuration is null) return Reject(request, loadError!);
         var summaries = configuration.Routing.Destinations.Select(d => new DestinationSummary(d.Id, d.Label)).ToArray();
@@ -87,7 +87,7 @@ public sealed class NativeSession
     private NativeResponse HandleStatus(NativeRequest request)
     {
         if (request.OperationId is not { } id || id == Guid.Empty || request.Capture is not null || request.DestinationId is not null)
-            return Reject(request, "INVALID_MESSAGE");
+            return Reject(request, ErrorCodes.InvalidMessage);
         var outcome = new OperationJournal(configurationStore.DataDirectory).Status(id);
         return new(1, request.RequestId, outcome.Status, outcome.ErrorCode, OperationId: id, EvidenceScope: "localFilesystem");
     }
@@ -97,19 +97,19 @@ public sealed class NativeSession
         try { return (configurationStore.Load(), null); }
         catch (BeamKeepException ex) { return (null, ex.Code); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
-        { return (null, "INVALID_CONFIGURATION"); }
+        { return (null, ErrorCodes.InvalidConfiguration); }
     }
 
     private NativeResponse HandleCapture(NativeRequest request, WindowsConfiguration configuration, DestinationSummary[] summaries)
     {
         if (CapturePolicy.Validate(request.Capture) is { } error) return Reject(request, error.ToUpperInvariant());
         var capture = request.Capture!;
-        if (StrictUtf8.GetByteCount(capture.Text) > Limits.MaxSelectionUtf8Bytes) return Reject(request, "SELECTION_TOO_LARGE");
+        if (StrictUtf8.GetByteCount(capture.Text) > Limits.MaxSelectionUtf8Bytes) return Reject(request, ErrorCodes.SelectionTooLarge);
         var route = RoutingEngine.Resolve(capture, configuration.Routing, request.DestinationId);
         if (route.Status == RoutingStatus.NeedsDestination)
             return new(1, request.RequestId, NeedsDestination, Destinations: summaries, OperationId: capture.OperationId);
         if (route.Status != RoutingStatus.Resolved || route.Destination is null)
-            return Reject(request, route.ErrorCode?.ToUpperInvariant() ?? "NO_ROUTE");
+            return Reject(request, route.ErrorCode?.ToUpperInvariant() ?? ErrorCodes.NoRoute);
         var destination = route.Destination;
         var location = configuration.Locations.Single(x => x.DestinationId == destination.Id);
         var (result, replay) = Deliver(capture, destination, location, configuration.Routing.Revision);
@@ -130,14 +130,14 @@ public sealed class NativeSession
             LocalWriteResult result;
             // Any adapter exception, listed or not, leaves the write state unknown.
             try { result = deliver(destination, location, capture, configurationStore.DataDirectory); }
-            catch (Exception) { result = new(Unknown, "DELIVERY_INTERRUPTED"); }
+            catch (Exception) { result = new(Unknown, ErrorCodes.DeliveryInterrupted); }
             return (delivery.Complete(result), false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        { return (new(enteredAdapter ? Unknown : Rejected, "JOURNAL_UNAVAILABLE"), replay); }
+        { return (new(enteredAdapter ? Unknown : Rejected, ErrorCodes.JournalUnavailable), replay); }
         catch (BeamKeepException ex) { return (new(enteredAdapter ? Unknown : Rejected, ex.Code), replay); }
         // An unlisted journal exception may follow a durable intent, so it is never a known rejection.
-        catch (Exception) { return (new(Unknown, "JOURNAL_UNAVAILABLE"), replay); }
+        catch (Exception) { return (new(Unknown, ErrorCodes.JournalUnavailable), replay); }
     }
 
     private static async Task WriteAsync(Stream stream, NativeResponse response, CancellationToken cancellationToken)

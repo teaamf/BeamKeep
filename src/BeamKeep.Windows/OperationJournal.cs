@@ -42,14 +42,14 @@ public sealed class OperationJournal(string dataDirectory)
             if (stream is null) throw new InvalidOperationException("No journal intent.");
             try
             {
-                if (!ValidResult(result)) return new(Unknown, "JOURNAL_UNAVAILABLE");
+                if (!ValidResult(result)) return new(Unknown, ErrorCodes.JournalUnavailable);
                 var terminal = new Terminal(result.Status, result.ErrorCode, DateTimeOffset.UtcNow);
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(new SignedTerminal(terminal, TerminalMac(key, intentMac, terminal)), Options);
                 stream.Write(bytes); stream.WriteByte((byte)'\n'); stream.Flush(true);
                 return result;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { return new(Unknown, "JOURNAL_UNAVAILABLE"); }
+            { return new(Unknown, ErrorCodes.JournalUnavailable); }
         }
         public void Dispose()
         {
@@ -69,7 +69,7 @@ public sealed class OperationJournal(string dataDirectory)
         NamedLock? held = null;
         try
         {
-            held = NamedLock.Acquire("Journal", directory, "JOURNAL_BUSY");
+            held = NamedLock.Acquire("Journal", directory, ErrorCodes.JournalBusy);
             key = ReadKey(directory);
             input = JsonSerializer.SerializeToUtf8Bytes(capture, Options);
             digest = HMACSHA256.HashData(key, input);
@@ -79,30 +79,30 @@ public sealed class OperationJournal(string dataDirectory)
             // verified, this operation may already exist, so the outcome is unknown, never new.
             Dictionary<Guid, byte[]>? compacted;
             try { compacted = LoadSegments(directory, key); }
-            catch (BeamKeepException) { return new(null, null, new(Unknown, "JOURNAL_UNAVAILABLE")); }
+            catch (BeamKeepException) { return new(null, null, new(Unknown, ErrorCodes.JournalUnavailable)); }
             byte[]? recorded = File.Exists(file) ? ReadFileBytes(file) ?? [] : null;
             byte[]? sealedRecord = compacted is not null && compacted.TryGetValue(capture.OperationId, out var found) ? found : null;
             if (recorded is not null || sealedRecord is not null)
             {
                 if (recorded is not null && sealedRecord is not null && !recorded.AsSpan().SequenceEqual(sealedRecord))
-                    return new(null, null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+                    return new(null, null, new(Unknown, ErrorCodes.JournalUnavailable));
                 var prior = ReadRecord(recorded ?? sealedRecord!, capture.OperationId, key);
-                if (prior.Intent is null) return new(null, null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+                if (prior.Intent is null) return new(null, null, new(Unknown, ErrorCodes.JournalUnavailable));
                 bool same = CryptographicOperations.FixedTimeEquals(Convert.FromHexString(prior.Intent.Fingerprint), digest) &&
                     prior.Intent.DestinationId == destination.Id;
-                return new(null, null, same ? prior.Result : new(Rejected, "OPERATION_ID_REUSED"));
+                return new(null, null, same ? prior.Result : new(Rejected, ErrorCodes.OperationIdReused));
             }
             string legacy = Path.Combine(dataDirectory, "append-operations");
             if (Directory.Exists(legacy))
             {
                 using var legacyGuard = SafeVault.GuardDirectory(legacy);
                 if (File.Exists(Path.Combine(legacy, $"{capture.OperationId:N}.reserved")))
-                    return new(null, null, new(Unknown, "OPERATION_ALREADY_EXISTS"));
+                    return new(null, null, new(Unknown, ErrorCodes.OperationAlreadyExists));
             }
             // Quota check and reservation are serialized across native processes.
             int live = Directory.EnumerateFiles(directory, "*.jsonl").Take(MaximumOperations).Count();
             if (live >= MaximumOperations || live + (compacted?.Count ?? 0) >= MaximumCompactedOperations)
-                throw new BeamKeepException("JOURNAL_FULL");
+                throw new BeamKeepException(ErrorCodes.JournalFull);
             stream = SafeVault.OpenDataFile(file, create: true, write: true);
             var intent = new Intent(1, capture.OperationId, fingerprint, destination.Id, revision, destination.Mode, DateTimeOffset.UtcNow);
             string intentMac = Mac(key, JsonSerializer.SerializeToUtf8Bytes(intent, Options));
@@ -127,26 +127,26 @@ public sealed class OperationJournal(string dataDirectory)
         {
             using var dataGuard = SafeVault.GuardDirectory(dataDirectory);
             string directory = Path.Combine(dataDirectory, "operations-v1");
-            if (!Directory.Exists(directory)) return new(Unknown, "OPERATION_NOT_FOUND");
+            if (!Directory.Exists(directory)) return new(Unknown, ErrorCodes.OperationNotFound);
             using var guard = SafeVault.GuardDirectory(directory);
             string file = Path.Combine(directory, $"{operationId:N}.jsonl");
             bool live = File.Exists(file);
-            if (!live && !Directory.Exists(Path.Combine(directory, SegmentsDirectory))) return new(Unknown, "OPERATION_NOT_FOUND");
+            if (!live && !Directory.Exists(Path.Combine(directory, SegmentsDirectory))) return new(Unknown, ErrorCodes.OperationNotFound);
             // Status is read-only, including when the key is missing.
-            if (!File.Exists(Path.Combine(directory, "key.dpapi"))) return new(Unknown, "JOURNAL_UNAVAILABLE");
+            if (!File.Exists(Path.Combine(directory, "key.dpapi"))) return new(Unknown, ErrorCodes.JournalUnavailable);
             key = ReadKey(directory, create: false);
             var compacted = LoadSegments(directory, key);
             byte[]? sealedRecord = compacted is not null && compacted.TryGetValue(operationId, out var found) ? found : null;
             if (live)
             {
                 var recorded = ReadFileBytes(file);
-                if (recorded is null || sealedRecord is not null && !recorded.AsSpan().SequenceEqual(sealedRecord)) return new(Unknown, "JOURNAL_UNAVAILABLE");
+                if (recorded is null || sealedRecord is not null && !recorded.AsSpan().SequenceEqual(sealedRecord)) return new(Unknown, ErrorCodes.JournalUnavailable);
                 return ReadRecord(recorded, operationId, key).Result;
             }
-            return sealedRecord is null ? new(Unknown, "OPERATION_NOT_FOUND") : ReadRecord(sealedRecord, operationId, key).Result;
+            return sealedRecord is null ? new(Unknown, ErrorCodes.OperationNotFound) : ReadRecord(sealedRecord, operationId, key).Result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BeamKeepException or ArgumentException or CryptographicException)
-        { return new(Unknown, "JOURNAL_UNAVAILABLE"); }
+        { return new(Unknown, ErrorCodes.JournalUnavailable); }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
@@ -167,29 +167,29 @@ public sealed class OperationJournal(string dataDirectory)
     {
         try
         {
-            if (bytes.Length is <= 0 or > MaximumRecordBytes) return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+            if (bytes.Length is <= 0 or > MaximumRecordBytes) return (null, new(Unknown, ErrorCodes.JournalUnavailable));
             string text = new UTF8Encoding(false, true).GetString(bytes);
             var lines = text.Split('\n');
-            if (lines.Length < 2 || lines.Length > 3 || lines[^1] != "") return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+            if (lines.Length < 2 || lines.Length > 3 || lines[^1] != "") return (null, new(Unknown, ErrorCodes.JournalUnavailable));
             var signed = Parse<SignedIntent>(lines[0]);
             var intent = signed.Data;
             if (!TagMatches(signed.Mac, Mac(key, JsonSerializer.SerializeToUtf8Bytes(intent, Options))))
-                return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+                return (null, new(Unknown, ErrorCodes.JournalUnavailable));
             if (intent.JournalVersion != 1 || intent.OperationId != operationId || intent.Fingerprint.Length != 64 ||
                 !intent.Fingerprint.All(Uri.IsHexDigit) || string.IsNullOrWhiteSpace(intent.DestinationId) || intent.DestinationId.Length > Limits.MaxDestinationIdChars ||
                 intent.ConfigRevision < 1 || !WriteModes.Supports(intent.Mode) || intent.StartedAtUtc == default)
-                return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
-            if (lines.Length == 2) return (intent, new(Unknown, "OPERATION_INTERRUPTED"));
+                return (null, new(Unknown, ErrorCodes.JournalUnavailable));
+            if (lines.Length == 2) return (intent, new(Unknown, ErrorCodes.OperationInterrupted));
             var signedTerminal = Parse<SignedTerminal>(lines[1]);
             var terminal = signedTerminal.Data;
             if (!TagMatches(signedTerminal.Mac, TerminalMac(key, signed.Mac, terminal)))
-                return (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+                return (null, new(Unknown, ErrorCodes.JournalUnavailable));
             var result = new LocalWriteResult(terminal.Status, terminal.ErrorCode);
             return ValidResult(result) && terminal.VerifiedAtUtc >= intent.StartedAtUtc
-                ? (intent, result) : (null, new(Unknown, "JOURNAL_UNAVAILABLE"));
+                ? (intent, result) : (null, new(Unknown, ErrorCodes.JournalUnavailable));
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or BeamKeepException or ArgumentException or NullReferenceException)
-        { return (null, new(Unknown, "JOURNAL_UNAVAILABLE")); }
+        { return (null, new(Unknown, ErrorCodes.JournalUnavailable)); }
     }
     // Test seam: invoked at each compaction step so a test can stop the process state there.
     [ThreadStatic] internal static Action<string>? CompactionStep;
@@ -205,7 +205,7 @@ public sealed class OperationJournal(string dataDirectory)
         string directory = Path.Combine(dataDirectory, "operations-v1");
         if (!Directory.Exists(directory)) return 0;
         using var guard = SafeVault.GuardDirectory(directory);
-        using var held = NamedLock.Acquire("Journal", directory, "JOURNAL_BUSY");
+        using var held = NamedLock.Acquire("Journal", directory, ErrorCodes.JournalBusy);
         byte[] key = ReadKey(directory, create: false);
         try
         {
@@ -220,7 +220,7 @@ public sealed class OperationJournal(string dataDirectory)
                 string name = Path.GetFileName(file);
                 if (name.Equals(ManifestName, StringComparison.OrdinalIgnoreCase) || entries.Any(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
                 if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) { File.Delete(file); continue; }
-                if (!IsSegmentName(name) || !RecordsStillLive(file, directory)) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                if (!IsSegmentName(name) || !RecordsStillLive(file, directory)) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
                 File.Delete(file);
             }
             var batch = new List<(Guid Id, string File, byte[] Bytes)>(); var sealedDuplicates = new List<string>();
@@ -245,7 +245,7 @@ public sealed class OperationJournal(string dataDirectory)
                 byte[] segment = Encoding.UTF8.GetBytes(string.Concat(batch.Select(b =>
                     JsonSerializer.Serialize(new SegmentRecord(b.Id, Convert.ToBase64String(b.Bytes)), Options) + "\n")));
                 if (segment.Length > MaximumSegmentBytes || sealedRecords.Count + batch.Count > MaximumCompactedOperations)
-                    throw new BeamKeepException("JOURNAL_FULL");
+                    throw new BeamKeepException(ErrorCodes.JournalFull);
                 WriteDurably(Path.Combine(segments, name + ".tmp"), segment);
                 CompactionStep?.Invoke("segment-written");
                 MoveDurably(Path.Combine(segments, name + ".tmp"), Path.Combine(segments, name), replace: false);
@@ -315,7 +315,7 @@ public sealed class OperationJournal(string dataDirectory)
         if (!Directory.Exists(segments)) return null;
         if (!File.Exists(Path.Combine(segments, ManifestName)))
         {
-            if (Directory.EnumerateFiles(segments).Any(f => IsSegmentName(Path.GetFileName(f)))) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+            if (Directory.EnumerateFiles(segments).Any(f => IsSegmentName(Path.GetFileName(f)))) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
             return null;
         }
         var (entries, records) = LoadManifest(directory, key);
@@ -326,7 +326,7 @@ public sealed class OperationJournal(string dataDirectory)
         {
             string name = Path.GetFileName(file);
             if (IsSegmentName(name) && !name.Equals(next, StringComparison.OrdinalIgnoreCase) &&
-                !entries.Any(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                !entries.Any(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
         }
         return records;
     }
@@ -347,7 +347,7 @@ public sealed class OperationJournal(string dataDirectory)
             var utf8 = new UTF8Encoding(false, true);
             var manifest = Parse<Manifest>(utf8.GetString(ReadBounded(manifestFile, MaximumManifestBytes)));
             if (manifest.JournalVersion != 2 || manifest.Segments is null || !TagMatches(manifest.Mac, ManifestMac(key, manifest.Segments)))
-                throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                throw new BeamKeepException(ErrorCodes.JournalUnavailable);
             // Cache by manifest MAC and each segment's size and write time: a changed file is re-verified.
             string cacheKey = directory + "|" + manifest.Mac + "|" + string.Join(",", manifest.Segments.Select(e =>
             {
@@ -359,29 +359,29 @@ public sealed class OperationJournal(string dataDirectory)
             for (int i = 0; i < manifest.Segments.Length; i++)
             {
                 var entry = manifest.Segments[i];
-                if (entry.Name != $"seg-{i + 1:D6}.jsonl" || entry.Records < 1) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                if (entry.Name != $"seg-{i + 1:D6}.jsonl" || entry.Records < 1) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
                 byte[] bytes = ReadBounded(Path.Combine(segments, entry.Name), MaximumSegmentBytes);
                 if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), entry.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                    throw new BeamKeepException(ErrorCodes.JournalUnavailable);
                 var lines = utf8.GetString(bytes).Split('\n');
-                if (lines[^1] != "" || lines.Length - 1 != entry.Records) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                if (lines[^1] != "" || lines.Length - 1 != entry.Records) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
                 foreach (var line in lines[..^1])
                 {
                     var record = Parse<SegmentRecord>(line);
-                    if (!records.TryAdd(record.OperationId, Convert.FromBase64String(record.Record))) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                    if (!records.TryAdd(record.OperationId, Convert.FromBase64String(record.Record))) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
                 }
             }
             lock (SegmentCacheLock) segmentCache = (cacheKey, records);
             return (manifest.Segments, records);
         }
         catch (Exception ex) when (ex is JsonException or FormatException or IOException or UnauthorizedAccessException or ArgumentException or NullReferenceException or DecoderFallbackException)
-        { throw new BeamKeepException("JOURNAL_UNAVAILABLE"); }
+        { throw new BeamKeepException(ErrorCodes.JournalUnavailable); }
     }
 
     private static byte[] ReadBounded(string file, int maximum)
     {
         using var stream = SafeVault.OpenDataFile(file, create: false, write: false);
-        if (stream.Length is <= 0 || stream.Length > maximum) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+        if (stream.Length is <= 0 || stream.Length > maximum) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
         byte[] bytes = new byte[(int)stream.Length]; stream.ReadExactly(bytes);
         return bytes;
     }
@@ -406,11 +406,11 @@ public sealed class OperationJournal(string dataDirectory)
         string file = Path.Combine(directory, "key.dpapi");
         if (!File.Exists(file))
         {
-            if (!create) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+            if (!create) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
             // Never regenerate a missing key for a nonempty journal, live or compacted.
             string segments = Path.Combine(directory, SegmentsDirectory);
             if (Directory.EnumerateFiles(directory, "*.jsonl").Any() || Directory.Exists(segments) && Directory.EnumerateFileSystemEntries(segments).Any())
-                throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+                throw new BeamKeepException(ErrorCodes.JournalUnavailable);
             byte[] fresh = RandomNumberGenerator.GetBytes(32);
             try
             {
@@ -421,11 +421,11 @@ public sealed class OperationJournal(string dataDirectory)
             finally { CryptographicOperations.ZeroMemory(fresh); }
         }
         using var keyStream = SafeVault.OpenDataFile(file, create: false, write: false);
-        if (keyStream.Length is <= 0 or > 4096) throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+        if (keyStream.Length is <= 0 or > 4096) throw new BeamKeepException(ErrorCodes.JournalUnavailable);
         byte[] protectedKey = new byte[(int)keyStream.Length]; keyStream.ReadExactly(protectedKey);
         byte[] key = JournalKey.Transform(protectedKey, protect: false);
         if (key.Length == 32) return key;
         CryptographicOperations.ZeroMemory(key);
-        throw new BeamKeepException("JOURNAL_UNAVAILABLE");
+        throw new BeamKeepException(ErrorCodes.JournalUnavailable);
     }
 }

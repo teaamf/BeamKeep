@@ -53,6 +53,24 @@ var configuration = new WindowsConfiguration(
     [location]);
 store.Save(configuration);
 Check(store.Load().Routing.Revision == 1, "configuration round-trip");
+// Golden characterization (redesign Phase 1): persisted configuration bytes are stable.
+// A mismatch is a persisted-format change, never a re-baseline without owner review.
+var goldenConfiguration = new WindowsConfiguration(
+    new(1, 7, [new("research", "Research")], [new("example", "example.com", true, "research")], null),
+    [new DestinationLocation("research", "C:/Vault", "Research", "root-identity", "folder-identity")]);
+var goldenConfigurationText = string.Join(Environment.NewLine,
+    "{", "  \"routing\": {", "    \"schemaVersion\": 1,", "    \"revision\": 7,", "    \"destinations\": [", "      {",
+    "        \"id\": \"research\",", "        \"label\": \"Research\",", "        \"adapterId\": \"markdown\",", "        \"mode\": \"create\"",
+    "      }", "    ],", "    \"rules\": [", "      {", "        \"id\": \"example\",", "        \"host\": \"example.com\",",
+    "        \"includeSubdomains\": true,", "        \"destinationId\": \"research\",", "        \"enabled\": true", "      }", "    ],",
+    "    \"defaultDestinationId\": null", "  },", "  \"locations\": [", "    {", "      \"destinationId\": \"research\",",
+    "      \"rootPath\": \"C:/Vault\",", "      \"folder\": \"Research\",", "      \"rootIdentity\": \"root-identity\",",
+    "      \"folderIdentity\": \"folder-identity\",", "      \"noteFileName\": null", "    }", "  ]", "}");
+var actualGoldenConfiguration = System.Text.Encoding.UTF8.GetString(JsonSerializer.SerializeToUtf8Bytes(goldenConfiguration, ConfigurationStore.JsonOptions));
+if (actualGoldenConfiguration != goldenConfigurationText) Console.Error.WriteLine("Golden configuration mismatch; actual serialization:\n" + actualGoldenConfiguration);
+Check(actualGoldenConfiguration == goldenConfigurationText, "golden configuration serialization is byte-stable");
+Check(JsonSerializer.Deserialize<WindowsConfiguration>(goldenConfigurationText, ConfigurationStore.JsonOptions) is { } parsedGolden
+    && parsedGolden.Routing.Revision == 7 && parsedGolden.Locations.Single().NoteFileName is null, "golden configuration bytes load back unchanged");
 store.Save(configuration with { Routing = configuration.Routing with { Revision = 2 } });
 Check(File.Exists(store.ConfigurationPath + ".previous"), "previous configuration retained");
 var savedBeforeOversize = File.ReadAllBytes(store.ConfigurationPath);
@@ -83,6 +101,10 @@ var response = session.Handle(request);
 Check(response.Status == "confirmed", "native request creates a confirmed local note (" + response.ErrorCode + ")");
 string file = Path.Combine(vault, "Research", $"capture-{capture.OperationId:N}.md");
 Check(File.ReadAllText(file).Contains("&lt;script&gt;no&lt;/script&gt;"), "stored text is escaped Markdown");
+// Independent disk oracle (redesign Phase 1): read the note back with plain file APIs,
+// not the adapter's own verification, and require exactly the rendered entry.
+Check(File.ReadAllBytes(file).SequenceEqual(new UTF8Encoding(false).GetBytes(QuoteRenderer.Render(capture))),
+    "independent read-back: a confirmed new note holds exactly the rendered entry");
 var responseText = JsonSerializer.Serialize(response, ConfigurationStore.JsonOptions);
 Check(!responseText.Contains("CANARY") && !responseText.Contains(vault) && !responseText.Contains("example.com"), "response contains no capture or absolute path");
 Check(session.Handle(request).Status == "confirmed", "repeated operation returns durable original receipt without another write");
@@ -116,6 +138,27 @@ var deepExisting = SafeVault.AuthorizeExisting("deep-log", vault, deepFolder, "l
 Directory.CreateDirectory(Path.Combine(testRoot, "deep-state"));
 Check(SafeVault.AppendExisting(deepExisting, Guid.NewGuid(), Encoding.UTF8.GetBytes("> Deep\n"), Path.Combine(testRoot, "deep-state")).Status == "confirmed" &&
     File.ReadAllText(Path.Combine(vault, deepFolder, "log.md")) == "# Log\n\n> Deep\n", "existing note beyond MAX_PATH appended");
+// Independent disk oracle (redesign Phase 1): exact existing-note bytes for each separator
+// and newline case, read back with plain file APIs rather than the writer's own readback.
+Directory.CreateDirectory(Path.Combine(vault, "ExistingOracle"));
+Directory.CreateDirectory(Path.Combine(testRoot, "existing-oracle-state"));
+bool existingOracleOk = true;
+foreach (var (name, prior, expected) in new (string, string, string)[]
+{
+    ("empty.md", "", "> A\n> B\n"),
+    ("no-newline.md", "text", "text\n\n> A\n> B\n"),
+    ("one-newline.md", "text\n", "text\n\n> A\n> B\n"),
+    ("blank-line.md", "text\n\n", "text\n\n> A\n> B\n"),
+    ("crlf.md", "# Log\r\nline\r\n", "# Log\r\nline\r\n\r\n> A\r\n> B\r\n"),
+})
+{
+    var oraclePath = Path.Combine(vault, "ExistingOracle", name);
+    File.WriteAllBytes(oraclePath, new UTF8Encoding(false).GetBytes(prior));
+    var oracleLocation = SafeVault.AuthorizeExisting("oracle", vault, "ExistingOracle", name);
+    var oracleResult = SafeVault.AppendExisting(oracleLocation, Guid.NewGuid(), new UTF8Encoding(false).GetBytes("> A\n> B\n"), Path.Combine(testRoot, "existing-oracle-state"));
+    existingOracleOk &= oracleResult.Status == "confirmed" && File.ReadAllBytes(oraclePath).SequenceEqual(new UTF8Encoding(false).GetBytes(expected));
+}
+Check(existingOracleOk, "independent read-back: an existing note holds its prior bytes, one separator and the entry in its newline style");
 async Task<NativeResponse> Framed(string json)
 {
     var bytes = Encoding.UTF8.GetBytes(json);
@@ -211,6 +254,35 @@ Check(appendSession.Handle(new(1, Guid.NewGuid(), "capture", routedCapture)).Sta
 Check(appendSession.Handle(new(1, Guid.NewGuid(), "capture", routedCapture with { OperationId = Guid.NewGuid(), PageUrl = "https://example.com/routed#two" })).Status == "confirmed", "native captures sharing source append together");
 var routedKey = SourceIdentity.FromUrl(routedCapture.PageUrl).Key;
 Check(ManagedNoteFormat.Inspect(File.ReadAllBytes(Path.Combine(vault, "Append", $"source-v1-{routedKey}.md")), routedKey).Count == 2, "native append groups fragment variants");
+// Independent disk oracle (redesign Phase 1): parse the managed note with a test-owned
+// reader of the persisted v1 format instead of ManagedNoteFormat.Inspect.
+static List<(string OperationId, byte[] Rendered)>? ReadManagedNoteIndependently(byte[] note, string key)
+{
+    var utf8 = new UTF8Encoding(false);
+    var header = utf8.GetBytes($"<!-- beamkeep-source-v1:{key} -->\n");
+    if (!note.AsSpan().StartsWith(header)) return null;
+    var blocks = new List<(string, byte[])>(); int at = header.Length;
+    var end = utf8.GetBytes("\n<!-- beamkeep-capture-end -->\n");
+    while (at < note.Length)
+    {
+        int lineEnd = Array.IndexOf(note, (byte)'\n', at); if (lineEnd < 0) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(utf8.GetString(note, at, lineEnd - at), "^<!-- beamkeep-capture-v1:([0-9a-f]{32}):([0-9]+):([0-9a-f]{64}) -->$");
+        if (!m.Success) return null;
+        int length = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), start = lineEnd + 1;
+        if (start + length + end.Length > note.Length) return null;
+        var rendered = note.AsSpan(start, length).ToArray();
+        if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(rendered)).ToLowerInvariant() != m.Groups[3].Value) return null;
+        if (!note.AsSpan(start + length, end.Length).SequenceEqual(end)) return null;
+        blocks.Add((m.Groups[1].Value, rendered)); at = start + length + end.Length;
+    }
+    return blocks;
+}
+var groupedBlocks = ReadManagedNoteIndependently(File.ReadAllBytes(Path.Combine(vault, "Append", $"source-v1-{routedKey}.md")), routedKey);
+Check(groupedBlocks is { Count: 2 } && groupedBlocks[0].OperationId == routedCapture.OperationId.ToString("N")
+    && groupedBlocks[0].Rendered.SequenceEqual(new UTF8Encoding(false).GetBytes(QuoteRenderer.Render(routedCapture)))
+    && groupedBlocks[1].OperationId != groupedBlocks[0].OperationId
+    && groupedBlocks[1].Rendered.SequenceEqual(new UTF8Encoding(false).GetBytes(QuoteRenderer.Render(routedCapture with { PageUrl = "https://example.com/routed#two" }))),
+    "independent read-back: a grouped note holds exactly its header and verified capture blocks");
 Check(appendSession.Handle(new(1, Guid.NewGuid(), "capture", routedCapture with { OperationId = Guid.NewGuid(), FrameUrl = "about:blank" })).ErrorCode == "UNSUPPORTED_APPEND_SOURCE", "opaque frame cannot inherit append identity from parent page");
 
 // Stale editors must not replace a newer snapshot, even when they save simultaneously.
@@ -453,6 +525,33 @@ Directory.CreateDirectory(brokenUiStore.DataDirectory); File.WriteAllText(broken
 var brokenUiEditor = new ConfigurationEditor(brokenUiStore); bool brokenUiRefused = false;
 try { brokenUiEditor.Commit(_ => configuration); } catch (BeamKeepException) { brokenUiRefused = true; }
 Check(!brokenUiEditor.CanSave && brokenUiRefused && File.ReadAllText(brokenUiStore.ConfigurationPath) == "{broken", "unreadable settings cannot be replaced by a blank editor");
+// Settings that turn malformed after the editor loaded must refuse cleanly, never crash or replace them.
+var corruptedUiStore = new ConfigurationStore(Path.Combine(testRoot, "corrupted-after-open-editor"));
+var corruptedUiEditor = new ConfigurationEditor(corruptedUiStore);
+corruptedUiEditor.Commit(_ => configuration);
+corruptedUiEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = null } });
+var corruptedSnapshot = corruptedUiEditor.Current; int corruptedUndoCount = corruptedUiEditor.UndoCount;
+File.WriteAllText(corruptedUiStore.ConfigurationPath, "{broken");
+string? corruptedCommitCode = null, corruptedUndoCode = null;
+try { corruptedUiEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = null } }); } catch (BeamKeepException ex) { corruptedCommitCode = ex.Code; }
+Check(corruptedCommitCode == "CONFIGURATION_UNREADABLE" && corruptedUiEditor.Current == corruptedSnapshot && corruptedUiEditor.UndoCount == corruptedUndoCount && File.ReadAllText(corruptedUiStore.ConfigurationPath) == "{broken", "settings that become unreadable after opening refuse a commit without replacement");
+try { corruptedUiEditor.Undo(); } catch (BeamKeepException ex) { corruptedUndoCode = ex.Code; }
+Check(corruptedUndoCode == "CONFIGURATION_UNREADABLE" && corruptedUiEditor.Current == corruptedSnapshot && corruptedUiEditor.UndoCount == corruptedUndoCount && File.ReadAllText(corruptedUiStore.ConfigurationPath) == "{broken", "settings that become unreadable after opening refuse an undo without replacement");
+// Valid JSON that no longer passes validation is a disk problem, not an error in the user's edit.
+var invalidOnDiskStore = new ConfigurationStore(Path.Combine(testRoot, "invalid-after-open-editor"));
+var invalidOnDiskEditor = new ConfigurationEditor(invalidOnDiskStore);
+invalidOnDiskEditor.Commit(_ => configuration);
+var invalidOnDiskBytes = System.Text.Encoding.UTF8.GetBytes(File.ReadAllText(invalidOnDiskStore.ConfigurationPath).Replace("\"defaultDestinationId\": null", "\"defaultDestinationId\": \"missing\""));
+File.WriteAllBytes(invalidOnDiskStore.ConfigurationPath, invalidOnDiskBytes);
+string? invalidOnDiskCode = null;
+try { invalidOnDiskEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = null } }); } catch (BeamKeepException ex) { invalidOnDiskCode = ex.Code; }
+Check(invalidOnDiskCode == "CONFIGURATION_UNREADABLE" && File.ReadAllBytes(invalidOnDiskStore.ConfigurationPath).SequenceEqual(invalidOnDiskBytes),
+    "settings that become invalid after opening refuse a commit as unreadable without replacement");
+// Precedence: a bad edit is reported as the edit's fault even when the saved file is also broken.
+var badEditSnapshot = corruptedUiEditor.Current; string? badEditCode = null;
+try { corruptedUiEditor.Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = "absent" } }); } catch (BeamKeepException ex) { badEditCode = ex.Code; }
+Check(badEditCode == "INVALID_CONFIGURATION" && corruptedUiEditor.Current == badEditSnapshot && File.ReadAllText(corruptedUiStore.ConfigurationPath) == "{broken",
+    "an invalid edit is reported as invalid even when saved settings are unreadable");
 var firstUiStore = new ConfigurationStore(Path.Combine(testRoot, "first-ui-editor"));
 var firstUiEditor = new ConfigurationEditor(firstUiStore); firstUiEditor.Commit(_ => configuration);
 Check(firstUiEditor.CanSave && firstUiStore.Load().Routing.Destinations.Count == 1, "a first-use editor can safely create its initial settings");
@@ -477,6 +576,144 @@ Check(recoverySession.Handle(recoveredRequest with { DestinationId = "other" }).
 var journalDirectory = Path.Combine(recoveryStore.DataDirectory, "operations-v1");
 var journalTexts = string.Join("\n", Directory.GetFiles(journalDirectory, "*.jsonl").Select(File.ReadAllText));
 Check(!journalTexts.Contains("CANARY") && !journalTexts.Contains("recovery.example") && !journalTexts.Contains(vault), "journal contains no capture, title, URL or note path canaries");
+// Golden journal record shape (redesign Phase 1). Member names and order feed the MAC
+// inputs, so they are frozen; this pins them without depending on the per-user key.
+static string[] Members(JsonElement e) => e.EnumerateObject().Select(p => p.Name).ToArray();
+static bool IsMac(JsonElement e) => e.ValueKind == JsonValueKind.String && e.GetString() is { Length: 64 } m && m.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F');
+int journalRecordsChecked = 0, journalTerminalsChecked = 0; bool journalShapeOk = true;
+foreach (var recordFile in Directory.GetFiles(journalDirectory, "*.jsonl"))
+{
+    // Shape changes must fail the named check below, not abort the harness.
+    try
+    {
+        var recordLines = File.ReadAllText(recordFile).Split('\n');
+        journalShapeOk &= recordLines.Length is 2 or 3 && recordLines[^1] == "";
+        using var intentLine = JsonDocument.Parse(recordLines[0]);
+        journalShapeOk &= Members(intentLine.RootElement).SequenceEqual(["data", "mac"]) && IsMac(intentLine.RootElement.GetProperty("mac"))
+            && Members(intentLine.RootElement.GetProperty("data")).SequenceEqual(["journalVersion", "operationId", "fingerprint", "destinationId", "configRevision", "mode", "startedAtUtc"])
+            && intentLine.RootElement.GetProperty("data").GetProperty("journalVersion").GetInt32() == 1;
+        journalRecordsChecked++;
+        if (recordLines.Length == 3)
+        {
+            using var terminalLine = JsonDocument.Parse(recordLines[1]);
+            journalShapeOk &= Members(terminalLine.RootElement).SequenceEqual(["data", "mac"]) && IsMac(terminalLine.RootElement.GetProperty("mac"))
+                && Members(terminalLine.RootElement.GetProperty("data")).SequenceEqual(["status", "errorCode", "verifiedAtUtc"]);
+            journalTerminalsChecked++;
+        }
+    }
+    catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { journalShapeOk = false; }
+}
+Check(journalShapeOk && journalRecordsChecked > 0 && journalTerminalsChecked > 0, "golden journal record members and order are stable");
+// Registry coverage (redesign Phase 1): characterize today's scattered mode and adapter tables.
+Check(WriteModes.Options.Select(o => o.Id).Order(StringComparer.Ordinal).SequenceEqual(["append", "append-existing", "create"])
+    && WriteModes.Create == "create" && WriteModes.GroupBySource == "append" && WriteModes.ExistingNote == "append-existing"
+    && WriteModes.Options.All(o => !string.IsNullOrWhiteSpace(o.Label) && !string.IsNullOrWhiteSpace(o.Description) && !string.IsNullOrWhiteSpace(o.Detail))
+    && WriteModes.Options.Select(o => o.Label).Distinct().Count() == WriteModes.Options.Count, "every stored write mode ID is frozen and has complete presentation");
+bool everyModeValidates = true;
+foreach (var mode in WriteModes.Options.Select(o => o.Id))
+{
+    var modeConfiguration = new WindowsConfiguration(new(1, 1, [new("m", "Mode", "markdown", mode)], [], null),
+        [new DestinationLocation("m", "C:/Vault", "Research", "root", "folder", mode == WriteModes.ExistingNote ? "Inbox.md" : null)]);
+    try { ConfigurationStore.Validate(modeConfiguration); } catch (BeamKeepException) { everyModeValidates = false; }
+}
+Check(everyModeValidates, "every write mode is accepted by configuration validation");
+bool unknownModeRefused = false;
+try { ConfigurationStore.Validate(new WindowsConfiguration(new(1, 1, [new("m", "Mode", "markdown", "overwrite")], [], null), [new DestinationLocation("m", "C:/Vault", "Research", "root", "folder")])); }
+catch (BeamKeepException ex) { unknownModeRefused = ex.Code == "INVALID_CONFIGURATION"; }
+Check(unknownModeRefused && LocalMarkdownAdapter.Deliver(new("m", "Mode", "markdown", "overwrite"), location, capture).ErrorCode == "UNSUPPORTED_WRITE_MODE",
+    "unknown write mode is refused by validation and the adapter");
+Check(LocalMarkdownAdapter.Id == "markdown" && LocalMarkdownAdapter.Supports("markdown") && LocalMarkdownAdapter.Supports("obsidian") && !LocalMarkdownAdapter.Supports("Markdown")
+    && new DestinationProfile("d", "D").AdapterId == LocalMarkdownAdapter.Id && new DestinationProfile("d", "D").Mode == WriteModes.Create
+    && LocalMarkdownAdapter.Deliver(new("m", "Mode", "remote"), location, capture).ErrorCode == "UNSUPPORTED_ADAPTER",
+    "adapter registry accepts exactly the stored markdown ID and its alias");
+// Settings message table (redesign Phase 2): golden wording per code, moved verbatim from the window.
+var messageGolden = new (string Actual, string Expected)[]
+{
+    (SettingsMessages.SaveRefused(ErrorCodes.ConfigurationChanged, true), "Another settings window saved first. Reload settings, then apply your change again. Nothing was overwritten."),
+    (SettingsMessages.SaveRefused(ErrorCodes.ConfigurationUnreadable, true), "Saved settings changed and can no longer be read. Nothing was overwritten. Reload settings or see Help and recovery."),
+    (SettingsMessages.SaveRefused(ErrorCodes.ConfigurationBusy, true), "Another window is saving. Wait briefly, then try again."),
+    (SettingsMessages.SaveRefused(ErrorCodes.ConfigurationTooLarge, true), "These settings are too large. Shorten names or reduce rules before trying again."),
+    (SettingsMessages.SaveRefused(ErrorCodes.InvalidConfiguration, true), "Check names and domains. You can have up to 100 destinations and 1,000 rules."),
+    (SettingsMessages.SaveRefused(ErrorCodes.InvalidConfiguration, false), "Saving is disabled until valid settings can be loaded. See Help and recovery."),
+    (SettingsMessages.SaveRefused(ErrorCodes.JournalBusy, true), "Settings could not be saved. Check local folder access and available disk space. Your last saved settings remain active."),
+    (SettingsMessages.SaveFailed, "Settings could not be saved. Your last saved settings remain active. Check folder access and available disk space."),
+    (SettingsMessages.UndoRefused(ErrorCodes.ConfigurationChanged), "Another window saved first. Reload settings before changing anything. Nothing was overwritten."),
+    (SettingsMessages.UndoRefused(ErrorCodes.ConfigurationUnreadable), "Saved settings changed and can no longer be read. Nothing was overwritten. Reload settings or see Help and recovery."),
+    (SettingsMessages.UndoRefused(ErrorCodes.NoUndo), "The change could not be undone. Current settings and notes were preserved."),
+    (SettingsMessages.UndoRefused(null), "The change could not be undone. Current settings and notes were preserved."),
+    (SettingsMessages.DestinationCheckRefused(ErrorCodes.DestinationBusy), "The note is busy. Wait for your editor to finish saving, then check again."),
+    (SettingsMessages.DestinationCheckRefused(ErrorCodes.InvalidNoteEncoding), "The note is not UTF-8 text. Save a UTF-8 copy and choose it again."),
+    (SettingsMessages.DestinationCheckRefused(ErrorCodes.NoteTooLarge), "The note exceeds 16 MiB. Choose a smaller note."),
+    (SettingsMessages.DestinationCheckRefused(ErrorCodes.UnsafeDestination), "The destination is unavailable or unsupported. Check that it exists and is a normal local folder or note."),
+    (SettingsMessages.DestinationCheckFailed, "The destination could not be checked. Check its location and permissions, then try again."),
+    (SettingsMessages.DestinationAuthorizationRefused(ErrorCodes.InvalidNoteEncoding), "This note is not UTF-8 text. Save a UTF-8 Markdown copy, then choose it again. Nothing was changed."),
+    (SettingsMessages.DestinationAuthorizationRefused(ErrorCodes.NoteTooLarge), "This note exceeds 16 MiB. Choose a smaller note. Nothing was changed."),
+    (SettingsMessages.DestinationAuthorizationRefused(ErrorCodes.DestinationBusy), "The note is busy. Wait for your editor to finish saving, then choose it again."),
+    (SettingsMessages.DestinationAuthorizationRefused(ErrorCodes.UnsafeDestination), "Choose an existing local NTFS folder or UTF-8 .md note inside the vault, without links or cloud placeholders. Check local permissions."),
+    (SettingsMessages.DestinationAuthorizationFailed, "This destination could not be authorized. Check its location and local permissions, then choose it again."),
+};
+Check(messageGolden.All(m => m.Actual == m.Expected), "settings message table keeps the exact wording for each code");
+Check(ErrorCodes.All.All(code => new[] { SettingsMessages.SaveRefused(code, true), SettingsMessages.SaveRefused(code, false), SettingsMessages.UndoRefused(code),
+        SettingsMessages.DestinationCheckRefused(code), SettingsMessages.DestinationAuthorizationRefused(code) }
+    .All(text => !string.IsNullOrWhiteSpace(text) && !ErrorCodes.All.Any(text.Contains) && !text.Contains('\\') && !text.Contains('/')
+        && !text.Contains("://") && !System.Text.RegularExpressions.Regex.IsMatch(text, "[A-Za-z]:[^ ]"))),
+    "every catalog code has fixed settings text that names no code, path or URL");
+// Phase 3 characterization: both configuration validators stay (defense in depth); pin where
+// they agree and where the store is stricter, so sharing rule primitives can be shown equivalent.
+static WindowsConfiguration WithLocations(AppConfiguration routing) => new(routing,
+    routing.Destinations.Select(d => new DestinationLocation(d.Id, "C:/Vault", "Research", "root", "folder")).ToArray());
+var validRouting = new AppConfiguration(1, 1, [new("research", "Research")], [new("example", "example.com", true, "research")], null);
+var validatorCorpus = new (string Name, AppConfiguration Routing)[]
+{
+    ("valid", validRouting),
+    ("schema version 2", validRouting with { SchemaVersion = 2 }),
+    ("revision 0", validRouting with { Revision = 0 }),
+    ("duplicate destination", validRouting with { Destinations = [new("research", "Research"), new("research", "Other")] }),
+    ("empty label", validRouting with { Destinations = [new("research", " ")] }),
+    ("invalid rule host", validRouting with { Rules = [new("example", "a b", true, "research")] }),
+    ("rule to missing destination", validRouting with { Rules = [new("example", "example.com", true, "absent")] }),
+    ("duplicate rule id", validRouting with { Rules = [new("example", "example.com", true, "research"), new("example", "other.example", true, "research")] }),
+    ("empty rule id", validRouting with { Rules = [new(" ", "example.com", true, "research")] }),
+    ("missing default", validRouting with { DefaultDestinationId = "absent" }),
+    ("unsupported adapter", validRouting with { Destinations = [new("research", "Research", "remote")] }),
+    ("unsupported mode", validRouting with { Destinations = [new("research", "Research", "markdown", "overwrite")] }),
+    ("label too long", validRouting with { Destinations = [new("research", new string('l', Limits.MaxDestinationLabelChars + 1))] }),
+    ("too many destinations", validRouting with { Destinations = Enumerable.Range(0, Limits.MaxDestinations + 1).Select(i => new DestinationProfile(i == 0 ? "research" : $"d{i}", "D")).ToArray() }),
+    ("null rule list", validRouting with { Rules = null! }),
+    ("null rule entry", validRouting with { Rules = [null!] }),
+    ("null destination id", validRouting with { Destinations = [new(null!, "Research")], Rules = [] }),
+    ("null adapter", validRouting with { Destinations = [new("research", "Research", null!)] }),
+    ("null rule destination", validRouting with { Rules = [new("example", "example.com", true, null!)] }),
+};
+var validatorActual = string.Join("\n", validatorCorpus.Select(c =>
+{
+    string store, routed;
+    try { ConfigurationStore.Validate(WithLocations(c.Routing)); store = "ok"; } catch (BeamKeepException ex) { store = ex.Code; } catch (Exception ex) { store = "THROWS " + ex.GetType().Name; }
+    try { var route = RoutingEngine.Resolve(capture, c.Routing); routed = $"{route.Status}|{route.ErrorCode ?? "-"}"; } catch (Exception ex) { routed = "THROWS " + ex.GetType().Name; }
+    return $"{c.Name}|{store}|{routed}";
+}));
+const string validatorGolden =
+    "valid|ok|Resolved|-\n" +
+    "schema version 2|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "revision 0|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "duplicate destination|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "empty label|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "invalid rule host|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "rule to missing destination|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "duplicate rule id|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "empty rule id|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "missing default|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "unsupported adapter|INVALID_CONFIGURATION|Resolved|-\n" +
+    "unsupported mode|INVALID_CONFIGURATION|Resolved|-\n" +
+    "label too long|INVALID_CONFIGURATION|Resolved|-\n" +
+    "too many destinations|INVALID_CONFIGURATION|Resolved|-\n" +
+    "null rule list|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "null rule entry|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "null destination id|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "null adapter|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
+    "null rule destination|INVALID_CONFIGURATION|Rejected|invalid_configuration";
+if (validatorActual != validatorGolden) Console.Error.WriteLine("Validator corpus mismatch; actual:\n" + validatorActual);
+Check(validatorActual == validatorGolden, "both configuration validators agree on shared rules and the store is stricter on adapter, mode and limits");
 var statusRequest = new NativeRequest(1, Guid.NewGuid(), "status", OperationId: recoveredCapture.OperationId);
 Check(recoverySession.Handle(statusRequest) is { Status: "confirmed", EvidenceScope: "localFilesystem", DestinationLabel: null }, "status returns original local evidence with no current destination label");
 File.Move(recoveryStore.ConfigurationPath, recoveryStore.ConfigurationPath + ".temporarily-missing");

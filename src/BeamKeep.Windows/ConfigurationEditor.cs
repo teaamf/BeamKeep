@@ -19,9 +19,9 @@ public sealed class ConfigurationEditor
     {
         this.store = store;
         try { Reload(); }
-        catch (BeamKeepException ex) when (ex.Code == "SETUP_REQUIRED") { CanSave = true; }
+        catch (BeamKeepException ex) when (ex.Code == ErrorCodes.SetupRequired) { CanSave = true; }
         catch (Exception ex) when (ex is BeamKeepException or IOException or UnauthorizedAccessException or JsonException or ArgumentException)
-        { LoadError = "INVALID_CONFIGURATION"; }
+        { LoadError = ErrorCodes.InvalidConfiguration; }
     }
     public void Reload()
     {
@@ -31,21 +31,32 @@ public sealed class ConfigurationEditor
     }
     public void Commit(Func<WindowsConfiguration, WindowsConfiguration> change)
     {
-        if (!CanSave) throw new BeamKeepException("INVALID_CONFIGURATION");
+        if (!CanSave) throw new BeamKeepException(ErrorCodes.InvalidConfiguration);
         var next = change(Current);
         next = next with { Routing = next.Routing with { Revision = checked(Current.Routing.Revision + 1) } };
-        store.Save(next, savedRevision);
+        Save(next);
         history.Add(Current);
         if (history.Count > 20) history.RemoveAt(0);
         Current = next; savedRevision = next.Routing.Revision;
     }
     public void Undo()
     {
-        if (!CanSave || history.Count == 0) throw new BeamKeepException("NO_UNDO");
+        if (!CanSave || history.Count == 0) throw new BeamKeepException(ErrorCodes.NoUndo);
         var next = history[^1];
         next = next with { Routing = next.Routing with { Revision = checked(Current.Routing.Revision + 1) } };
-        store.Save(next, savedRevision);
+        Save(next);
         Current = next; savedRevision = next.Routing.Revision;
         history.RemoveAt(history.Count - 1);
+    }
+    // The revision check re-reads the saved file before replacing it. If that file became
+    // malformed or invalid after this editor loaded, the store refuses before writing; report
+    // it as a distinct, non-crashing outcome so the window can direct the user to Reload.
+    // The edit itself is validated first, so INVALID_CONFIGURATION still means the edit is wrong.
+    void Save(WindowsConfiguration next)
+    {
+        ConfigurationStore.Validate(next);
+        try { store.Save(next, savedRevision); }
+        catch (JsonException) { throw new BeamKeepException(ErrorCodes.ConfigurationUnreadable); }
+        catch (BeamKeepException ex) when (ex.Code == ErrorCodes.InvalidConfiguration) { throw new BeamKeepException(ErrorCodes.ConfigurationUnreadable); }
     }
 }

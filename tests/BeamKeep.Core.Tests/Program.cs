@@ -28,6 +28,80 @@ Check(QuoteRenderer.Render(capture with { FrameUrl = "https://frame.test/" }).Co
 Check(RoutingEngine.Resolve(capture with { FrameUrl = "about:blank" }, config).Status == RoutingStatus.NeedsDestination, "opaque frame does not inherit page host");
 Check(RoutingEngine.Resolve(capture with { PageUrl = "https://wiki.example.com/" }, config with { Rules = [new("wiki", "wiki.example.com", false, "b"), new("broad", "example.com", true, "a")] }).Destination?.Id == "b", "exact wiki rule before broad rule");
 Check(rendered.Contains("Captured: 2026-09-07T12:00:00.0000000+00:00"), "timestamp invariant UTC");
+// Golden characterization (redesign Phase 1): whole rendered entries are byte-stable.
+// A mismatch here is a persisted-format change, never a re-baseline without owner review.
+const string goldenQuoteBody = "> First\n> &lt;script&gt;x&lt;/script&gt; \\!\\[\\[secret\\]\\]\n> \n> \\# Heading\n\n";
+Check(rendered == goldenQuoteBody + "Source: [A \\[title\\]](<https://example.com/article>)\nCaptured: 2026-09-07T12:00:00.0000000+00:00\n", "golden quote rendering is byte-stable");
+Check(QuoteRenderer.Render(capture with { Title = "", FrameUrl = "https://frame.test/" }) == goldenQuoteBody + "Source: [example\\.com](<https://example.com/article>)\nFrame: <https://frame.test/>\nCaptured: 2026-09-07T12:00:00.0000000+00:00\n", "golden quote rendering with host fallback and frame is byte-stable");
+// Golden routing corpus (redesign Phase 1): one table pins every routing outcome class
+// so a later CompiledConfiguration/validator consolidation can prove equivalence.
+var corpusConfig = new AppConfiguration(1, 1, destinations, [
+    new("r-idn", "bücher.example", false, "a"),
+    new("r-exact", "wiki.example.com", false, "b"),
+    new("r-broad", "example.com", true, "a"),
+    new("r-off", "disabled.test", true, "b", Enabled: false)], null);
+var routingCorpus = new (string Name, CapturePayload Capture, AppConfiguration Config, string? Explicit)[]
+{
+    ("exact host", capture with { PageUrl = "https://example.com/x", FrameUrl = null }, corpusConfig, null),
+    ("upper-case host", capture with { PageUrl = "https://EXAMPLE.com/", FrameUrl = null }, corpusConfig, null),
+    ("subdomain", capture with { PageUrl = "https://news.example.com/", FrameUrl = null }, corpusConfig, null),
+    ("exact rule before broad", capture with { PageUrl = "https://wiki.example.com/", FrameUrl = null }, corpusConfig, null),
+    ("below exact-only rule", capture with { PageUrl = "https://x.wiki.example.com/", FrameUrl = null }, corpusConfig, null),
+    ("internationalized host", capture with { PageUrl = "https://bücher.example/", FrameUrl = null }, corpusConfig, null),
+    ("suffix spoof", capture with { PageUrl = "https://evil-example.com/", FrameUrl = null }, corpusConfig, null),
+    ("disabled rule", capture with { PageUrl = "https://disabled.test/", FrameUrl = null }, corpusConfig, null),
+    ("frame host routes", capture with { PageUrl = "https://elsewhere.test/", FrameUrl = "https://example.com/" }, corpusConfig, null),
+    ("opaque frame", capture with { PageUrl = "https://example.com/", FrameUrl = "about:blank" }, corpusConfig, null),
+    ("explicit choice", capture with { PageUrl = "https://example.com/", FrameUrl = null }, corpusConfig, "b"),
+    ("explicit unknown", capture with { PageUrl = "https://example.com/", FrameUrl = null }, corpusConfig, "../../outside"),
+    ("default fallback", capture with { PageUrl = "https://elsewhere.test/", FrameUrl = null }, corpusConfig with { DefaultDestinationId = "b" }, null),
+    ("invalid capture", capture with { Text = " ", FrameUrl = null }, corpusConfig, null),
+    ("invalid configuration", capture with { FrameUrl = null }, corpusConfig with { DefaultDestinationId = "missing" }, null),
+};
+var routingActual = string.Join("\n", routingCorpus.Select(c =>
+{
+    var d = RoutingEngine.Resolve(c.Capture, c.Config, c.Explicit);
+    return $"{c.Name}|{d.Status}|{d.Destination?.Id ?? "-"}|{d.MatchedRuleId ?? "-"}|{d.ErrorCode ?? "-"}";
+}));
+const string routingGolden =
+    "exact host|Resolved|a|r-broad|-\n" +
+    "upper-case host|Resolved|a|r-broad|-\n" +
+    "subdomain|Resolved|a|r-broad|-\n" +
+    "exact rule before broad|Resolved|b|r-exact|-\n" +
+    "below exact-only rule|Resolved|a|r-broad|-\n" +
+    "internationalized host|Resolved|a|r-idn|-\n" +
+    "suffix spoof|NeedsDestination|-|-|-\n" +
+    "disabled rule|NeedsDestination|-|-|-\n" +
+    "frame host routes|Resolved|a|r-broad|-\n" +
+    "opaque frame|NeedsDestination|-|-|-\n" +
+    "explicit choice|Resolved|b|-|-\n" +
+    "explicit unknown|Rejected|-|-|unknown_destination\n" +
+    "default fallback|Resolved|b|-|-\n" +
+    "invalid capture|Rejected|-|-|invalid_text\n" +
+    "invalid configuration|Rejected|-|-|invalid_configuration";
+if (routingActual != routingGolden) Console.Error.WriteLine("Routing corpus mismatch; actual:\n" + routingActual);
+Check(routingActual == routingGolden, "golden routing corpus outcomes are stable");
+// Error-code registry (redesign Phase 2): one closed catalog; every constant is listed,
+// unique and wire-safe, and the Core lower-case codes map onto it when upper-cased.
+var catalogConstants = typeof(ErrorCodes).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+    .Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).ToArray();
+Check(catalogConstants.Length > 0 && catalogConstants.Order(StringComparer.Ordinal).SequenceEqual(ErrorCodes.All.Order(StringComparer.Ordinal))
+    && ErrorCodes.All.Distinct(StringComparer.Ordinal).Count() == ErrorCodes.All.Count
+    && ErrorCodes.All.All(c => c.Length <= Limits.MaxErrorCodeChars && c.All(ch => ch is >= 'A' and <= 'Z' or >= '0' and <= '9' or '_')),
+    "error code catalog lists every constant once and each is wire-safe");
+// Derive Core's codes from behaviour: drive every validation and routing refusal, then
+// require the upper-cased form (what NativeSession puts on the wire) to be in the catalog.
+var coreRaised = new[]
+{
+    CapturePolicy.Validate(null), CapturePolicy.Validate(capture with { OperationId = Guid.Empty }),
+    CapturePolicy.Validate(capture with { Text = " " }), CapturePolicy.Validate(capture with { Title = null! }),
+    CapturePolicy.Validate(capture with { PageUrl = "file:///x" }), CapturePolicy.Validate(capture with { FrameUrl = "https://x/\n" }),
+    CapturePolicy.Validate(capture with { CapturedAt = default }),
+    RoutingEngine.Resolve(capture, config with { DefaultDestinationId = "missing" }).ErrorCode,
+    RoutingEngine.Resolve(capture, config, "absent").ErrorCode,
+}.Distinct().ToArray();
+Check(coreRaised.Length == 8 && coreRaised.All(c => c is not null && ErrorCodes.All.Contains(c.ToUpperInvariant())),
+    "every core validation and routing code maps onto the catalog when upper-cased");
 var sourceIdentity = SourceIdentity.FromUrl("https://EXAMPLE.com:443/article?q=one#first");
 Check(sourceIdentity == SourceIdentity.FromUrl("https://example.com/article?q=one#second"), "source identity normalizes host/default port and excludes fragment");
 Check(sourceIdentity.Key != SourceIdentity.FromUrl("https://example.com/article?q=two").Key, "source identity preserves query values");
