@@ -48,3 +48,17 @@ test('extension protocol limits come from the shared contract, not hand-mirrored
  assert.doesNotMatch(source,/(?<![\w])0[xob][0-9a-f]+/i,'hex, octal or binary literal in protocol.ts');
  assert.doesNotMatch(source,/\*\*/,'computed power in protocol.ts');
 });
+test('extension guidance and code comparisons use only codes in the host error catalog',async()=>{
+ // ErrorCodes.cs is the single C# catalog (redesign Phase 2). The extension keeps its own
+ // wording, but every host code it names must exist there; CONNECTION_LOST is extension-local.
+ const catalog=new Set([...(await readFile(new URL('../../src/BeamKeep.Core/ErrorCodes.cs',import.meta.url),'utf8')).matchAll(/public const string \w+ = "([A-Z0-9_]+)";/g)].map(m=>m[1]));
+ assert.ok(catalog.size>40,'catalog parsed');
+ const background=await readFile(new URL('../src/background.ts',import.meta.url),'utf8');
+ const guidanceSource=await readFile(new URL('../src/guidance.ts',import.meta.url),'utf8');
+ const table=guidanceSource.match(/const guidance:Record<string,string>=\{([\s\S]*?)\};/);
+ assert.ok(table,'guidance table found');
+ const guidanceKeys=[...table[1].matchAll(/(?:^|[,{\s])([A-Z][A-Z0-9_]+):'/g)].map(m=>m[1]);
+ assert.ok(guidanceKeys.length>=8,'guidance keys parsed');
+ const named=[...(background+guidanceSource).matchAll(/['"]([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)['"]/g)].map(m=>m[1]).filter(c=>c!=='TRUSTED_CONTEXTS');
+ for(const code of new Set([...guidanceKeys,...named]))if(code!=='CONNECTION_LOST')assert.ok(catalog.has(code),`${code} is not in ErrorCodes`);
+});

@@ -1,4 +1,5 @@
 import {STATUSES,allowedChoice,validCapture,validResponse,type Capture,type Destination,type Response} from './protocol';
+import {rejectionGuidance} from './guidance';
 
 const HOST='com.beamkeep.host';
 const SESSION_KEY='captureSession';
@@ -133,17 +134,7 @@ async function send(capture:Capture,destinationId?:string){
  }else if(response.status==='unknown' || response.status==='ready'){
   await publish('unknown','Save outcome unknown. Inspect the destination before capturing again; BeamKeep will not retry.');
  }else{
-  const guidance:Record<string,string>={
-   DESTINATION_BUSY:'The destination is busy. Wait for your note editor to finish saving, then capture again. Nothing was saved.',
-   DESTINATION_UNAVAILABLE:'The destination is missing or unavailable. Check it in BeamKeep for Windows. Nothing was saved.',
-   INVALID_NOTE_ENCODING:'The chosen note must be UTF-8 Markdown. Save a UTF-8 copy and choose it in BeamKeep for Windows. Nothing was saved.',
-   NOTE_TOO_LARGE:'The chosen note has reached the 16 MiB limit. Choose a smaller note in BeamKeep for Windows. Nothing was saved.',
-   DESTINATION_CHANGED:'The authorized folder has been replaced. Choose the intended destination again in BeamKeep for Windows. Nothing was saved.'
-   ,JOURNAL_FULL:'The local recovery journal is full. Open BeamKeep help before capturing again. Nothing was saved.'
-   ,JOURNAL_UNAVAILABLE:'Local recovery is unavailable. Repair BeamKeep before capturing again. Nothing was saved.'
-   ,OPERATION_ID_REUSED:'This operation was already used with different content or a destination. Inspect your previous save.'
-  };
-  await publish('rejected',guidance[response.errorCode??'']??'Capture was not saved. Check the companion app and destination configuration.');
+  await publish('rejected',rejectionGuidance(response.errorCode));
  }
  busy=false;feedback();
 }
