@@ -663,6 +663,8 @@ Check(ErrorCodes.All.All(code => new[] { SettingsMessages.SaveRefused(code, true
 static WindowsConfiguration WithLocations(AppConfiguration routing) => new(routing,
     routing.Destinations.Select(d => new DestinationLocation(d.Id, "C:/Vault", "Research", "root", "folder")).ToArray());
 var validRouting = new AppConfiguration(1, 1, [new("research", "Research")], [new("example", "example.com", true, "research")], null);
+// Every case differs from validRouting in exactly one rule's input: the store reports a single
+// code for every refusal, so a case is only attributable to its rule if nothing else changed.
 var validatorCorpus = new (string Name, AppConfiguration Routing)[]
 {
     ("valid", validRouting),
@@ -679,6 +681,8 @@ var validatorCorpus = new (string Name, AppConfiguration Routing)[]
     ("unsupported mode", validRouting with { Destinations = [new("research", "Research", "markdown", "overwrite")] }),
     ("label too long", validRouting with { Destinations = [new("research", new string('l', Limits.MaxDestinationLabelChars + 1))] }),
     ("too many destinations", validRouting with { Destinations = Enumerable.Range(0, Limits.MaxDestinations + 1).Select(i => new DestinationProfile(i == 0 ? "research" : $"d{i}", "D")).ToArray() }),
+    ("too many rules", validRouting with { Rules = Enumerable.Range(0, Limits.MaxRules + 1).Select(i => new RoutingRule(i == 0 ? "example" : $"r{i}", i == 0 ? "example.com" : $"h{i}.example", true, "research")).ToArray() }),
+    ("destination id too long", validRouting with { Destinations = [new(new string('i', Limits.MaxDestinationIdChars + 1), "Research")], Rules = [new("example", "example.com", true, new string('i', Limits.MaxDestinationIdChars + 1))] }),
     ("null rule list", validRouting with { Rules = null! }),
     ("null rule entry", validRouting with { Rules = [null!] }),
     ("null destination id", validRouting with { Destinations = [new(null!, "Research")], Rules = [] }),
@@ -707,6 +711,8 @@ const string validatorGolden =
     "unsupported mode|INVALID_CONFIGURATION|Resolved|-\n" +
     "label too long|INVALID_CONFIGURATION|Resolved|-\n" +
     "too many destinations|INVALID_CONFIGURATION|Resolved|-\n" +
+    "too many rules|INVALID_CONFIGURATION|Resolved|-\n" +
+    "destination id too long|INVALID_CONFIGURATION|Resolved|-\n" +
     "null rule list|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
     "null rule entry|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +
     "null destination id|INVALID_CONFIGURATION|Rejected|invalid_configuration\n" +

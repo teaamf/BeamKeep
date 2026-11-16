@@ -27,7 +27,7 @@ The refactor improves navigation, save-mode explanation, inline validation, sett
 - UI1: [src/BeamKeep.App/SettingsWindow.Help.cs](../../src/BeamKeep.App/SettingsWindow.Help.cs), [src/BeamKeep.App/SettingsWindow.cs](../../src/BeamKeep.App/SettingsWindow.cs)
 - UI2: [src/BeamKeep.App/Ui.cs](../../src/BeamKeep.App/Ui.cs), [src/BeamKeep.App/Theme.xaml](../../src/BeamKeep.App/Theme.xaml), [extension/popup.html](../../extension/popup.html), [extension/popup.css](../../extension/popup.css)
 - UI3: [src/BeamKeep.App/SettingsWindow.Destinations.cs](../../src/BeamKeep.App/SettingsWindow.Destinations.cs)
-- UI4: [src/BeamKeep.App/SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [src/BeamKeep.Core/Capture.cs](../../src/BeamKeep.Core/Capture.cs)
+- UI4: [src/BeamKeep.App/SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [src/BeamKeep.Core/RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs)
 - UI5: [src/BeamKeep.App/SettingsWindow.cs](../../src/BeamKeep.App/SettingsWindow.cs), [src/BeamKeep.App/SettingsWindow.Destinations.cs](../../src/BeamKeep.App/SettingsWindow.Destinations.cs), [extension/src/background.ts](../../extension/src/background.ts), [extension/src/popup.ts](../../extension/src/popup.ts)
 - UI6: [src/BeamKeep.App/SettingsWindow.Help.cs](../../src/BeamKeep.App/SettingsWindow.Help.cs), [README.md](../../README.md)
 - ENG1: [src/BeamKeep.Windows/ConfigurationEditor.cs](../../src/BeamKeep.Windows/ConfigurationEditor.cs), [src/BeamKeep.Windows/ConfigurationStore.cs](../../src/BeamKeep.Windows/ConfigurationStore.cs), [tests/BeamKeep.Windows.Tests/Program.cs](../../tests/BeamKeep.Windows.Tests/Program.cs)
@@ -139,7 +139,7 @@ Supplied agentic interpretation: Exploratory agent-generated interfaces should r
 
 **Assessment: Apply or reinforce in this refactor.** Routing preview supports exploration without creating a note.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### E011 Use focused design for stressful tasks
 
@@ -469,7 +469,7 @@ Supplied agentic interpretation: Agents should search for workarounds, repeated 
 
 **Assessment: Adapt with limits.** The user's X/Y routing example exposes the need for a concrete preview.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### E044 Prevent predictable errors by construction
 
@@ -729,7 +729,7 @@ Supplied agentic interpretation: Agents should distinguish first-use delight fro
 
 **Assessment: Apply or reinforce in this refactor.** Repeated use benefits from saved rules and clear ordering rather than novelty.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### E070 Create ongoing discoverability without instability
 
@@ -1189,7 +1189,7 @@ Supplied agentic interpretation: Oversight should be operational: humans need vi
 
 **Assessment: Apply or reinforce in this refactor.** Rules, previews, choices and undo make configuration inspectable and controllable.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### E116 Use AI as a partner where strengths differ
 
@@ -1259,7 +1259,7 @@ Supplied agentic interpretation: Agents should leave room for user-created workf
 
 **Assessment: Apply or reinforce in this refactor.** Users can organize folders and existing notes through their own routing rules.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### E123 Do not confuse mass customization with emotional attachment
 
@@ -1289,7 +1289,7 @@ Supplied agentic interpretation: Agentic tools should support lightweight reconf
 
 **Assessment: Apply or reinforce in this refactor.** Rule ordering and destination choice make everyday arrangement practical.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### E126 Create conditions for attachment, not manufactured attachment
 
@@ -2161,7 +2161,7 @@ Supplied agentic interpretation: Strong for mobile and focused flows - agents sh
 
 **Assessment: Adapt with limits.** Edit a rule within its existing settings page instead of opening another window.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### I085 List Inlay
 
@@ -2171,7 +2171,7 @@ Supplied agentic interpretation: Conditional - agents should use it when details
 
 **Assessment: Apply or reinforce in this refactor.** Rule editing expands beside the rule whose values it changes.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### I086 Cards
 
@@ -2301,7 +2301,7 @@ Supplied agentic interpretation: Essential for risky changes - autonomous agents
 
 **Assessment: Apply or reinforce in this refactor.** Routing preview reports the actual matched rule without writing a note.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### I099 Spinners and Loading Indicators
 
@@ -2351,7 +2351,7 @@ Supplied agentic interpretation: Highly aligned with agentic development - agent
 
 **Assessment: Adapt with limits.** Website rules automate one well-defined selection, without arbitrary macros.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### I104 Datatips
 
@@ -2421,7 +2421,7 @@ Supplied agentic interpretation: Strong - agents should separate tolerant parsin
 
 **Assessment: Apply or reinforce in this refactor.** Normalize reasonable domain and HTTP(S) address entry without accepting credentials.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### I111 Structured Format
 
@@ -2441,7 +2441,7 @@ Supplied agentic interpretation: Useful - agents should choose this only when th
 
 **Assessment: Adapt with limits.** Explain website-to-destination mapping in words without awkward sentence-embedded inputs.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### I113 Input Hints
 
@@ -2501,7 +2501,7 @@ Supplied agentic interpretation: Strong for multi-selection construction - agent
 
 **Assessment: Apply or reinforce in this refactor.** Rules can be added, edited, paused, reordered and removed explicitly.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### I119 Good Defaults and Smart Prefills
 
@@ -3023,7 +3023,7 @@ Supplied agentic interpretation: Excellent evidence source. Agents should inspec
 
 **Assessment: Apply or reinforce in this refactor.** Honor the supplied X/Y research workflow rather than forcing one website per note.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### U049 Development Cycle
 
@@ -3673,7 +3673,7 @@ Supplied agentic interpretation: Fundamental interaction principle. Controls, da
 
 **Assessment: Apply or reinforce in this refactor.** Present each website rule with its destination and explicit priority.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### U114 Maslow’s Hammer
 
@@ -3813,7 +3813,7 @@ Supplied agentic interpretation: Useful in numeric controls and spatial layouts.
 
 **Assessment: Apply or reinforce in this refactor.** Number rules from top to bottom in their actual evaluation order.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### U128 Ockham’s Razor
 
@@ -4533,7 +4533,7 @@ Supplied agentic interpretation: Core developer-experience principle. Previews a
 
 **Assessment: Apply or reinforce in this refactor.** Routing preview uses the actual resolver and identifies its matching rule.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### U200 Zeigarnik Effect
 
@@ -5305,7 +5305,7 @@ Supplied agentic interpretation: Agentic systems can surface edge cases, contrad
 
 **Assessment: Apply or reinforce in this refactor.** Routing previews make the effect of website rules concrete.
 
-Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [Capture.cs](../../src/BeamKeep.Core/Capture.cs).
+Implementation or retained safeguard: [SettingsWindow.Routing.cs](../../src/BeamKeep.App/SettingsWindow.Routing.cs), [RoutingEngine.cs](../../src/BeamKeep.Core/RoutingEngine.cs).
 
 ### P077 Requirements Are Learned in a Feedback Loop
 

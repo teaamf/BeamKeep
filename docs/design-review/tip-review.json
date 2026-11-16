@@ -170,7 +170,7 @@
       "reason": "Routing preview supports exploration without creating a note.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -701,7 +701,7 @@
       "reason": "The user's X/Y routing example exposes the need for a concrete preview.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -1095,7 +1095,7 @@
       "reason": "Repeated use benefits from saved rules and clear ordering rather than novelty.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -1791,7 +1791,7 @@
       "reason": "Rules, previews, choices and undo make configuration inspectable and controllable.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -1892,7 +1892,7 @@
       "reason": "Users can organize folders and existing notes through their own routing rules.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -1937,7 +1937,7 @@
       "reason": "Rule ordering and destination choice make everyday arrangement practical.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -3217,7 +3217,7 @@
       "reason": "Edit a rule within its existing settings page instead of opening another window.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -3232,7 +3232,7 @@
       "reason": "Rule editing expands beside the rule whose values it changes.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -3408,7 +3408,7 @@
       "reason": "Routing preview reports the actual matched rule without writing a note.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -3489,7 +3489,7 @@
       "reason": "Website rules automate one well-defined selection, without arbitrary macros.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -3578,7 +3578,7 @@
       "reason": "Normalize reasonable domain and HTTP(S) address entry without accepting credentials.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -3607,7 +3607,7 @@
       "reason": "Explain website-to-destination mapping in words without awkward sentence-embedded inputs.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -3691,7 +3691,7 @@
       "reason": "Rules can be added, edited, paused, reordered and removed explicitly.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -4491,7 +4491,7 @@
       "reason": "Honor the supplied X/Y research workflow rather than forcing one website per note.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -5507,7 +5507,7 @@
       "reason": "Present each website rule with its destination and explicit priority.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -5729,7 +5729,7 @@
       "reason": "Number rules from top to bottom in their actual evaluation order.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -6811,7 +6811,7 @@
       "reason": "Routing preview uses the actual resolver and identifies its matching rule.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {
@@ -8080,7 +8080,7 @@
       "reason": "Routing previews make the effect of website rules concrete.",
       "evidence": [
         "src/BeamKeep.App/SettingsWindow.Routing.cs",
-        "src/BeamKeep.Core/Capture.cs"
+        "src/BeamKeep.Core/RoutingEngine.cs"
       ]
     },
     {

@@ -62,7 +62,7 @@ Require an actual pending chooser, and preferably its operation identity, before
 
 ## B03 — shortcut source snapshot can disagree with captured text
 
-Evidence: [worker](../../extension/src/background.ts), lines 162–175; [routing/source selection](../../src/BeamKeep.Core/Capture.cs), lines 58–64; [source grouping](../../src/BeamKeep.Windows/LocalMarkdownAdapter.cs), lines 19–23.
+Evidence: [worker](../../extension/src/background.ts), lines 162–175; [routing/source selection](../../src/BeamKeep.Core/RoutingEngine.cs) (lines 58–64 of the former `Capture.cs`, split by type on 2026-11-16); [source grouping](../../src/BeamKeep.Windows/LocalMarkdownAdapter.cs), lines 19–23.
 
 The one-shot script returns text, `location.href`, and `document.title` together. The worker uses `tab.url` and `tab.title` from an earlier `tabs.query` result for a main-frame capture. Same-origin navigation, History API changes, or title changes between those two asynchronous operations can therefore pair new text with stale provenance; append-per-source identity can be assigned to the wrong page.
 
