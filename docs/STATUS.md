@@ -502,3 +502,41 @@ The eight configuration edits the settings window built as inline lambdas (set o
 The owner chose **option C** of the v2 proposal: keep schema v1 for the alpha. Recorded as DECISION_LOG **D21**; the proposal is marked decided. As option C requires, the settings app's Home page "How it works" text now adds: "Each saved passage records the page's full web address, including any search terms or IDs after a "?"." No format, code path or control changed. Checked: Release app build 0 warnings; full `test.ps1` exit 0 (core 48, Windows 218, extension 52/0, 185 cited checks); `check-uia-names.ps1` configured PASS (62) and empty PASS (56). The new sentence was not viewed on screen. Earlier "changed on disk" notices for the ledger and error inventory were checked: the inventory is identical to HEAD and the ledger diff contains only this session's citations.
 
 **Redesign position:** Phases 0–2 complete; 3 and 4 first slices complete with remaining items deliberately deferred; 5 has the commands and page-registry slices (view models not started); 6 pure core complete; 7 decided (deferred, D21). Uncommitted: drift-test fix, worker pure core, settings commands, page registry, v2 proposal and D21, Home-page sentence.
+
+## Real-browser run attempted, blocked by the environment - 2026-11-17
+
+The owner approved the browser run. The extension was rebuilt from current source (`extension/dist`, bundle contains the Phase 6 pure core) and the repository's `scripts/smoke-browser-session.mjs` was run with the local Chrome for Testing 152.0.7977.82 (`.tools\chrome`, unsigned as expected) and the already-installed Playwright 1.62.1, in throwaway profiles under `.cache\` — never a real browser profile. **No browser session started:**
+- default settings: Chrome's GPU child process exits with `0xC0000022` (access denied) repeatedly and `launchPersistentContext` times out after 30 s;
+- the same in the agent sandbox, with the sandbox disabled, and in the owner's own Terminal panel (Windows PowerShell 5.1);
+- scratch variants (not committed) adding `--disable-gpu`, then with Chromium's sandbox off, then `--in-process-gpu --disable-gpu-sandbox`: still a timeout, the last one with the browser process crashing `0xC0000005`.
+
+Smart App Control is off (`VerifiedAndReputablePolicyState = 0`) and Code Integrity logged no blocks during the attempts. The cause is outside BeamKeep's code (likely the graphics stack or a security product on this machine versus this Chrome for Testing build). The existing developer native-host registration was not changed and no host was re-registered; native note delivery from a browser was therefore not reached. Temporary wrapper scripts, logs and the eight throwaway profiles created today were deleted; terminal tabs closed.
+
+**Still unverified in a browser:** the Phase 6 worker pure core and guidance module (covered by 23 bundled-worker lifecycle tests and direct tests). Next options: run the same smoke on another machine or after a graphics-driver update, or load `extension/dist` by hand in stable Chrome/Edge (needs an owner decision about using a real browser profile).
+
+## Stable Chrome check, owner-run - 2026-11-17
+
+Claude in Chrome was not connected, so the owner ran the check by hand in stable Chrome (their own profile, owner approved). `extension/dist` built from current source (Phase 6 pure core included) was loaded unpacked (ID `iciolpmonfkjkfafodibpelfhcjfphdg`, fixed by the manifest key) against the existing developer native-host registration, whose manifest allows exactly that origin and points at `artifacts/package/BeamKeep/BeamKeep.Host.exe` (packaged 7 Oct; the host code since then is IL-identical apart from settings-app-only changes, per the Phase 2 and Phase 4 comparisons). This account had no BeamKeep settings (`%LOCALAPPDATA%\BeamKeep` absent), so no capture could write.
+
+**Owner-reported result: both as expected.**
+- Popup **Connect** → "Windows companion is connected." (real native-messaging handshake through the registered host).
+- Right-click **Save selection with BeamKeep** on a normal page → "Open BeamKeep for Windows and add a destination, then select the text again. Nothing was saved." (host refused with `SETUP_REQUIRED` before any note or journal write; the worker's `captureOutcome` showed the setup guidance).
+
+**Not covered:** a confirmed note write from the browser (needs a configured destination), Edge, chooser and receipt-lookup flows in a real browser, and the current host source packaged (the 7 Oct package was used; packaging needs owner approval). No registry entry was changed by this session.
+
+## Brave automated browser run - 2026-11-17
+
+Owner approved using Brave. Brave 149.1.91.180 (Scoop install, Authenticode `Valid`) was driven by Playwright 1.62.1 from the owner's own terminal with a throwaway profile under `.cache\` — never the owner's Brave profile; no native host involved. Unlike Chrome for Testing on this machine, Brave started normally, and `--load-extension` loaded `extension/dist` built from current source (worker `chrome-extension://iciolpmonfkjkfafodibpelfhcjfphdg/background.js` running; popup HTTP 200).
+
+**Finding (pre-existing, not fixed):** `scripts/smoke-browser-session.mjs` is out of date with the popup. It waits for `getByRole('status')` containing "Select text" and clicks a "Discard selection" button, but the popup (same baseline commit `df61b75`) shows the message in `#status` inside a collapsed **Details** element and labels the button **Cancel**. The repository smoke therefore times out on any browser. Per oracle integrity it was not edited; fixing it is a separate, owner-visible change.
+
+**Result with a scratch adaptation** (not committed; only those two locators changed — `#status` read when attached, and the Cancel label; every scenario and assertion unchanged): **5/5 PASS in real Brave** —
+- worker stop preserves chooser and operation ID;
+- cancellation removes session capture across worker restart;
+- interrupted delivery restores UNKNOWN without native resend;
+- wake discards an expired chooser;
+- open popup updates expiry and removes stale choices.
+
+These exercise the Phase 6 pure core (`validSavedState`, restore decisions) in a real Chromium service worker. Together with the owner's stable-Chrome check (handshake and setup-guidance capture through the real host), the extension built from current source is verified in two browsers. Temporary wrapper, diagnostic and adapted scripts, logs and the throwaway profiles were deleted; terminal tabs closed. **Still not covered:** a confirmed note write from a browser (needs a configured destination) and Edge.
+
+**Smoke fixed (same day, owner approved "Yes, fix it"):** `scripts/smoke-browser-session.mjs` now reads the popup message from `#status` once attached (5 locators; it sits in the collapsed Details element) and clicks the chooser's **Cancel** button (1 label). Scenarios, seeded states and assertions are unchanged, and a comment explains the locators. Re-run against Brave 149 with a throwaway profile from the owner's terminal: **5/5 PASS** with the committed-path script (no scratch copy). The script is not part of `test.ps1` and no ledger row cites its check names. Temporary wrapper, logs and profiles deleted; terminal tab closed. Uncommitted.

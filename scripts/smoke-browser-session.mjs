@@ -12,6 +12,8 @@ const executablePath=process.env.BEAMKEEP_TEST_CHROME;
 if(!executablePath)throw Error('Set BEAMKEEP_TEST_CHROME to an installed Chrome for Testing executable.');
 const profile=await fs.mkdtemp(path.join(root,'.cache','browser-session-'));
 console.log('Starting isolated Chrome session');
+// The popup keeps the full message in #status inside a collapsed Details element, so the
+// probes read it once attached rather than visible; the chooser's discard button is Cancel.
 const extension=path.join(root,'extension','dist');
 const id=(await fs.readFile(path.join(root,'extension','DEV_EXTENSION_ID.txt'),'utf8')).trim();
 const context=await chromium.launchPersistentContext(profile,{
@@ -22,7 +24,7 @@ try{
  const page=await context.newPage();
  const url=`chrome-extension://${id}/popup.html`;
  await page.goto(url);
- await page.getByRole('status').filter({hasText:'Select text'}).waitFor();
+ await page.locator('#status').filter({hasText:'Select text'}).waitFor({state:'attached'});
  const cdp=await context.newCDPSession(page);
  await cdp.send('ServiceWorker.enable');
  const seed=async record=>page.evaluate(record=>chrome.storage.session.set({captureSession:record}),record);
@@ -37,24 +39,24 @@ try{
  await page.getByRole('button',{name:'Probe',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>chrome.storage.session.get('captureSession').then(x=>x.captureSession.pending.operationId)),capture.operationId);
  console.log('PASS real Chrome worker stop preserves chooser and operation ID');
- await page.getByRole('button',{name:'Discard selection'}).click();
- await page.getByRole('status').filter({hasText:'discarded'}).waitFor();
+ await page.getByRole('button',{name:'Cancel'}).click();
+ await page.locator('#status').filter({hasText:'discarded'}).waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>chrome.storage.session.get('captureSession').then(x=>x.captureSession.pending)),null);
  await wake();
  assert.equal(await page.getByRole('button',{name:'Probe',exact:true}).count(),0);
  console.log('PASS real Chrome cancellation removes session capture across worker restart');
  await seed({state:{status:'saving',message:'Saving',destinations:[]},pending:null,pendingUntil:0});
  await wake();
- await page.getByRole('status').filter({hasText:'interrupted'}).waitFor();
+ await page.locator('#status').filter({hasText:'interrupted'}).waitFor({state:'attached'});
  console.log('PASS real Chrome interrupted delivery restores UNKNOWN without native resend');
  await seed({state,pending:capture,pendingUntil:Date.now()-1});
  await wake();
- await page.getByRole('status').filter({hasText:'expired'}).waitFor();
+ await page.locator('#status').filter({hasText:'expired'}).waitFor({state:'attached'});
  assert.equal(await page.evaluate(()=>chrome.storage.session.get('captureSession').then(x=>x.captureSession.pending)),null);
  console.log('PASS real Chrome wake discards an expired chooser');
  await seed({state,pending:capture,pendingUntil:Date.now()+600});
  await wake();
- await page.getByRole('status').filter({hasText:'expired'}).waitFor();
+ await page.locator('#status').filter({hasText:'expired'}).waitFor({state:'attached'});
  assert.equal(await page.getByRole('button',{name:'Probe',exact:true}).count(),0);
  console.log('PASS real Chrome open popup updates expiry and removes stale choices');
  console.log('Synthetic session-state probes only: native note delivery and Edge are outside this test.');
