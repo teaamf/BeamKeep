@@ -6,6 +6,8 @@ The 3 October hardening adds authenticated local recovery for every write mode a
 
 The 5 October interface uses a selection → place → note diagram, visual save choices, compact website routes and expandable details. See the [illustrated UI update](output/ui/BeamKeep-Visual-Guide.html), [design decisions](docs/design-review/VISUAL_SIMPLIFICATION.md), and [private beta qualification milestone](docs/production/PRIVATE_BETA_CANDIDATE.md). This is still an unsigned, unqualified local build.
 
+**New here?** The [user guide](docs/USER_GUIDE.md) walks from installation through every everyday use case, save result and recovery step, using the exact labels in the app and extension.
+
 ## Build and check
 
 Use PowerShell 7 on Windows 11 x64 with Node/npm installed. Run these commands from the repository directory:
