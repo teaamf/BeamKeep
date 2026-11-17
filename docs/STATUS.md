@@ -546,3 +546,19 @@ These exercise the Phase 6 pure core (`validSavedState`, restore decisions) in a
 New [USER_GUIDE.md](USER_GUIDE.md), linked from the README: installation (alpha installer or developer scripts), loading the extension, the five settings pages, the three save modes with their limits and exact UI labels, rules and preview, connection check, capture and every popup result, **Check last save** recovery, everyday use cases, troubleshooting, update and removal, and what has been verified in browsers. Facts were taken from the code and existing docs (UI strings in `SettingsWindow*.cs`, `presentation.ts`, `popup.html`, `manifest.json`, `installer/BeamKeep.nsi`, `package.ps1`, `ConfigurationStore`, `SafeVault`) and spot-checked (Extension folder name, `.previous` snapshot, `capture-<id>.md`). Brave saving is marked unverified because no script registers the host for Brave. Not illustrated with screenshots. Uncommitted.
 
 **Brave native connection (same day):** in a throwaway Brave 149 profile driven from the owner's terminal, the extension's **Connect** returned **Connected** / "Windows companion is connected." through the existing Chrome registration (no Brave-specific registration exists or was added; settings absent, so the host only answered the handshake). The user guide now says so. Temporary script and profile deleted. A confirmed note save from Brave remains untested.
+
+## Real browser save, end to end - 2026-11-17
+
+Owner approved ("A real browser save … set up a test place in your settings folder"; Edge skipped).
+
+**Setup:** test vault `C:\Users\__\BeamKeepTestVault\Inbox`; real per-user settings written with one **New note** place "Test vault" (ID `test-vault`, default) through `SafeVault.Authorize` and `ConfigurationStore.Save` (a scratch program, run from the owner's terminal).
+
+**Finding (environment):** the first attempt wrote settings from the agent's own process, which Windows MSIX file-system virtualization redirected to `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Local\BeamKeep`. The native host, launched by the browser from the owner's terminal, sees the real `%LOCALAPPDATA%` and correctly answered `SETUP_REQUIRED` ("add a destination… Nothing was saved"; Check last save then stayed uncertain). That stray copy held only the new settings file and was removed. The user guide gained a troubleshooting row for this.
+
+**Result (Brave 149, throwaway profile, current `extension/dist`, registered 7 Oct host):** a synthetic pending capture was placed in the extension's session state and the real popup place button clicked, so the real worker, native host and adapter performed the save.
+- Popup: **Saved locally** — "Saved locally to Test vault. Cloud sync is separate."
+- Disk: `capture-7e5a1c3b2d4f4a6b9c8d0e1f2a3b4c5d.md`, 171 bytes: escaped quote line, `Source:` link and UTC `Captured:` line, as `QuoteRenderer` renders.
+- **Check last save:** "The last save was verified locally. This receipt describes the original write; later edits and cloud sync are separate." (second run, operation `8f6b2d4c…`, second identical synthetic note).
+- `%LOCALAPPDATA%\BeamKeep\operations-v1`: 2 records. **Must be kept** (replay protection).
+
+**Left in place for the owner:** the test vault, the real settings (one test place) and the journal. The place can be removed in **Places → Remove destination** (notes stay); the journal must not be deleted. Temporary scripts, logs and throwaway profiles deleted; terminal tabs closed. Not covered: a selection via the right-click menu (the seeded pending capture replaced the selection step), append modes from a browser, Edge.

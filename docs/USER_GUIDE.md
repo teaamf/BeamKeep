@@ -103,6 +103,7 @@ Works after the browser's worker restarts within the same browser session; a bro
 | Not connected | Re-run registration or the installer; load the extension from the right folder; keep the package path. |
 | "Saved settings changed and can no longer be read…" | The settings file changed or broke while the window was open. Reload; if it still fails, see Help → Recovery files. Nothing was overwritten. |
 | Settings cannot load at start | Keep `%LOCALAPPDATA%\BeamKeep` as is; a `configuration.json.previous` snapshot may exist. No automatic restore. |
+| Saves never reach the host's settings (it keeps saying "add a destination") although the app shows places | If something writes BeamKeep settings from inside a sandboxed or packaged app (for example an MSIX app), Windows may redirect `AppData\Local` into that app's private copy. Run the settings app normally from the Start menu. |
 | Never delete | `%LOCALAPPDATA%\BeamKeep\operations-v1` and `append-operations`: they prevent duplicate writes. |
 
 ## 11. Update and remove
@@ -112,4 +113,4 @@ Works after the browser's worker restarts within the same browser session; a bro
 
 ## Verified so far (2026-11-17)
 
-Stable Chrome: connection through the native host and a setup-guidance capture that wrote nothing. Brave: extension loads, **Connect** reaches the Windows host through the Chrome registration, and worker restart, cancel, interrupted-save and expiry scenarios pass. Not yet verified: a confirmed note write from a browser on this machine, Edge, Obsidian Sync/OneDrive.
+Stable Chrome: connection through the native host and a setup-guidance capture that wrote nothing. Brave: extension loads, **Connect** reaches the Windows host through the Chrome registration, and worker restart, cancel, interrupted-save and expiry scenarios pass. Brave, end to end: a capture sent through the extension and native host to a **New note** place showed **Saved locally**, wrote the expected note, and **Check last save** reported it verified locally. Not yet verified: Edge, the append modes from a browser, Obsidian Sync/OneDrive.
