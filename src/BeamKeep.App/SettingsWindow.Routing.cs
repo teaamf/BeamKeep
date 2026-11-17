@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using BeamKeep.Core;
+using BeamKeep.Windows;
 
 namespace BeamKeep.App;
 
@@ -20,7 +21,7 @@ public sealed partial class SettingsWindow
         if (Config.Routing.Rules.Count > 0) content.Children.Add(Ui.IconAction(Symbol.Add, "Add a website rule", () => { addingRule = true; Render(); pageScroll.ScrollToBottom(); }, "_Add rule", true));
         var fallback = new StackPanel();
         fallback.Children.Add(Ui.Route("Other sites", Config.Routing.Destinations.FirstOrDefault(d => d.Id == Config.Routing.DefaultDestinationId)?.Label ?? "Choose each time"));
-        var clear = Ui.Action("Ask each time", () => { if (Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = null } }, "Default cleared · Choose each time")) Render(); });
+        var clear = Ui.Action("Ask each time", () => { if (Commit(ConfigurationCommands.ClearDefault, "Default cleared · Choose each time")) Render(); });
         clear.IsEnabled = editor.CanSave && Config.Routing.DefaultDestinationId is not null;
         fallback.Children.Add(Ui.Actions(clear, Ui.IconAction(Symbol.Folder, "Manage destinations", () => Navigate(SettingsPage.Destinations), "Places")));
         for (int index = 0; index < Config.Routing.Rules.Count; index++)
@@ -30,14 +31,14 @@ public sealed partial class SettingsWindow
             row.Children.Add(Ui.Route(rule.Host, Config.Routing.Destinations.Single(d => d.Id == rule.DestinationId).Label));
             var enabled = new CheckBox { Content = rule.Enabled ? "On" : "Paused", IsChecked = rule.Enabled, IsEnabled = editor.CanSave, MinHeight = 44, Margin = new Thickness(8, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = rule.IncludeSubdomains ? "Includes subdomains" : "Exact hostname" };
             System.Windows.Automation.AutomationProperties.SetName(enabled, "Enable rule for " + rule.Host);
-            enabled.Click += (_, _) => { if (Commit(c => c with { Routing = c.Routing with { Rules = c.Routing.Rules.Select(r => r.Id == rule.Id ? r with { Enabled = enabled.IsChecked == true } : r).ToArray() } }, enabled.IsChecked == true ? "Rule enabled." : "Rule paused.")) Render(); else enabled.IsChecked = rule.Enabled; };
+            enabled.Click += (_, _) => { if (Commit(c => ConfigurationCommands.SetRuleEnabled(c, rule.Id, enabled.IsChecked == true), enabled.IsChecked == true ? "Rule enabled." : "Rule paused.")) Render(); else enabled.IsChecked = rule.Enabled; };
             var up = Ui.IconAction(Symbol.Up, "Move rule up", () => MoveRule(rule.Id, -1)); up.IsEnabled = editor.CanSave && position > 0;
             var down = Ui.IconAction(Symbol.Down, "Move rule down", () => MoveRule(rule.Id, 1)); down.IsEnabled = editor.CanSave && position < Config.Routing.Rules.Count - 1;
             var edit = Ui.IconAction(Symbol.Edit, "Edit rule", () => { editingRuleId = rule.Id; ruleEdits[rule.Id] = rule; Render(); }); edit.IsEnabled = editor.CanSave;
             var remove = Ui.IconAction(Symbol.Remove, "Remove rule", () =>
             {
                 if (MessageBox.Show(this, $"Remove the rule for {rule.Host}?\n\nNotes and destinations will remain. You can undo this settings change in this window.", "Remove website rule", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                if (Commit(c => c with { Routing = c.Routing with { Rules = c.Routing.Rules.Where(r => r.Id != rule.Id).ToArray() } }, "Rule removed · Notes kept")) { editingRuleId = null; Render(); }
+                if (Commit(c => ConfigurationCommands.RemoveRule(c, rule.Id), "Rule removed · Notes kept")) { editingRuleId = null; Render(); }
             }, danger: true); remove.IsEnabled = editor.CanSave;
             var order = Ui.Text((index + 1).ToString(), 12, muted: true); order.Margin = new Thickness(0, 0, 6, 0); order.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(Ui.Actions(order, enabled, edit, up, down, remove));
@@ -71,12 +72,7 @@ public sealed partial class SettingsWindow
 
     void MoveRule(string id, int direction)
     {
-        if (Commit(c =>
-        {
-            var rules = c.Routing.Rules.ToList(); int index = rules.FindIndex(r => r.Id == id); int target = index + direction;
-            if (index < 0 || target < 0 || target >= rules.Count) return c;
-            (rules[index], rules[target]) = (rules[target], rules[index]); return c with { Routing = c.Routing with { Rules = rules } };
-        }, "Rule order saved")) Render();
+        if (Commit(c => ConfigurationCommands.MoveRule(c, id, direction), "Rule order saved")) Render();
     }
 
     void RuleForm(StackPanel parent, RoutingRule? existing)
@@ -97,7 +93,7 @@ public sealed partial class SettingsWindow
         {
             if (!RoutingEngine.TryParseRuleHost(host.Text, out var domain) || destinations.SelectedItem is not DestinationProfile destination) { Ui.Error(error, "Enter a valid website domain and choose a destination."); return; }
             var rule = new RoutingRule(existing?.Id ?? Guid.NewGuid().ToString("N"), domain, subdomains.IsChecked == true, destination.Id, existing?.Enabled ?? true);
-            if (Commit(c => c with { Routing = c.Routing with { Rules = existing is null ? [.. c.Routing.Rules, rule] : c.Routing.Rules.Select(r => r.Id == existing.Id ? rule with { Enabled = r.Enabled } : r).ToArray() } }, $"{domain} → {destination.Label}", error))
+            if (Commit(c => ConfigurationCommands.SaveRule(c, rule, existing?.Id), $"{domain} → {destination.Label}", error))
             { if (existing is null) { ruleHostDraft = ""; ruleDestinationDraft = null; ruleSubdomainsDraft = false; addingRule = false; } editingRuleId = null; Render(); }
         }, true);
         void Validate()

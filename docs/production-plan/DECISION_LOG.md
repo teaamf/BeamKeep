@@ -241,3 +241,15 @@ These are planning decisions. “Provisional” means the named experiment may c
 - **Future extensibility:** Spike output becomes the migration checklist.
 - **Confidence:** Medium.
 - **What changes it:** Spike result.
+
+## D21 — Configuration schema v2 deferred (accepted by the owner 2026-11-17)
+
+- **Decision / recommendation:** Keep configuration at schema v1 for the alpha (option C of [CONFIGURATION_SCHEMA_V2_PROPOSAL](CONFIGURATION_SCHEMA_V2_PROPOSAL.md)). Notes keep the full normalized source URL; the settings app's Home page says so.
+- **Why:** v2 is the riskiest redesign item: a persisted-format change that a v1 host refuses under `Disallow`, coupling host and app upgrades and rollbacks, for features not needed in the alpha.
+- **Evidence:** Proposal §3 (compatibility), §5 (threat notes); characterization goldens for v1 configuration bytes.
+- **Alternatives:** A (all three v2 members), B (source-URL privacy setting only).
+- **Trade-off:** Users cannot choose to omit query parameters from saved notes yet.
+- **Security effect:** No new format surface; the privacy consequence is disclosed instead of configurable.
+- **Future extensibility:** Option B remains the smallest next step; the proposal lists its order of work.
+- **Confidence:** High.
+- **What changes it:** A user need for the privacy setting, or another v2 member becoming necessary.

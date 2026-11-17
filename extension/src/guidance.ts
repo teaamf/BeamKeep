@@ -1,7 +1,7 @@
 // Rejection guidance keyed by host error codes (src/BeamKeep.Core/ErrorCodes.cs; a contract
 // test keeps every key in that catalog). Fixed wording only: never page text, URLs or paths.
 // Response error codes are validated as [A-Z0-9_] before lookup, so no prototype key can match.
-const guidance:Record<string,string>={
+export const guidance:Readonly<Record<string,string>>=Object.freeze({
  DESTINATION_BUSY:'The destination is busy. Wait for your note editor to finish saving, then capture again. Nothing was saved.',
  DESTINATION_UNAVAILABLE:'The destination is missing or unavailable. Check it in BeamKeep for Windows. Nothing was saved.',
  INVALID_NOTE_ENCODING:'The chosen note must be UTF-8 Markdown. Save a UTF-8 copy and choose it in BeamKeep for Windows. Nothing was saved.',
@@ -10,7 +10,7 @@ const guidance:Record<string,string>={
  ,JOURNAL_FULL:'The local recovery journal is full. Open BeamKeep help before capturing again. Nothing was saved.'
  ,JOURNAL_UNAVAILABLE:'Local recovery is unavailable. Repair BeamKeep before capturing again. Nothing was saved.'
  ,OPERATION_ID_REUSED:'This operation was already used with different content or a destination. Inspect your previous save.'
-};
+});
 export function rejectionGuidance(errorCode:string|null|undefined):string {
  return guidance[errorCode??'']??'Capture was not saved. Check the companion app and destination configuration.';
 }

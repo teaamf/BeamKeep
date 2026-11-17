@@ -720,6 +720,41 @@ const string validatorGolden =
     "null rule destination|INVALID_CONFIGURATION|Rejected|invalid_configuration";
 if (validatorActual != validatorGolden) Console.Error.WriteLine("Validator corpus mismatch; actual:\n" + validatorActual);
 Check(validatorActual == validatorGolden, "both configuration validators agree on shared rules and the store is stricter on adapter, mode and limits");
+// Settings edits as pure commands (redesign Phase 5), tested without the window.
+var cmdBase = WithLocations(new AppConfiguration(1, 1, [new("a", "A"), new("b", "B")],
+    [new("ra", "a.example", true, "a"), new("rb", "b.example", false, "b"), new("rb2", "c.example", true, "b", Enabled: false)], "b"));
+// Snapshots taken before any command runs, to prove no command changes its input.
+var cmdRules = cmdBase.Routing.Rules.ToArray(); var cmdDestinations = cmdBase.Routing.Destinations.ToArray(); var cmdLocations = cmdBase.Locations.ToArray();
+bool Untouched(IReadOnlyList<RoutingRule> rules, IReadOnlyList<DestinationProfile> destinations, IReadOnlyList<DestinationLocation> locations) =>
+    rules.SequenceEqual(cmdRules) && destinations.SequenceEqual(cmdDestinations) && locations.SequenceEqual(cmdLocations);
+var removedB = ConfigurationCommands.RemoveDestination(cmdBase, "b");
+Check(removedB.Routing.Destinations.Select(d => d.Id).SequenceEqual(["a"]) && removedB.Routing.Rules.Select(r => r.Id).SequenceEqual(["ra"])
+    && removedB.Routing.DefaultDestinationId is null && removedB.Locations.Select(l => l.DestinationId).SequenceEqual(["a"])
+    && ConfigurationCommands.RemoveDestination(cmdBase, "a").Routing.DefaultDestinationId == "b",
+    "removing a destination removes its rules, location and default only");
+var cmdMoved = ConfigurationCommands.MoveRule(cmdBase, "rb", -1);
+Check(cmdMoved.Routing.Rules.Select(r => r.Id).SequenceEqual(["rb", "ra", "rb2"])
+    && ConfigurationCommands.MoveRule(cmdBase, "ra", -1) == cmdBase && ConfigurationCommands.MoveRule(cmdBase, "rb2", 1) == cmdBase
+    && ConfigurationCommands.MoveRule(cmdBase, "absent", 1) == cmdBase,
+    "moving a rule swaps it with its neighbour and leaves out-of-range moves unchanged");
+var cmdEdited = ConfigurationCommands.SaveRule(cmdBase, new RoutingRule("rb2", "d.example", false, "a", Enabled: true), "rb2");
+var cmdAdded = ConfigurationCommands.SaveRule(cmdBase, new RoutingRule("new", "e.example", false, "a"), null);
+Check(cmdEdited.Routing.Rules[2] == new RoutingRule("rb2", "d.example", false, "a", Enabled: false) && cmdEdited.Routing.Rules.Count == 3
+    && cmdAdded.Routing.Rules.Select(r => r.Id).SequenceEqual(["ra", "rb", "rb2", "new"]),
+    "saving a rule appends a new one and edits an existing one in place, keeping its enabled state");
+Check(ConfigurationCommands.SetRuleEnabled(cmdBase, "rb2", true).Routing.Rules[2].Enabled && !ConfigurationCommands.SetRuleEnabled(cmdBase, "ra", false).Routing.Rules[0].Enabled
+    && ConfigurationCommands.RemoveRule(cmdBase, "rb").Routing.Rules.Select(r => r.Id).SequenceEqual(["ra", "rb2"])
+    && ConfigurationCommands.SetDefault(cmdBase, "a").Routing.DefaultDestinationId == "a" && ConfigurationCommands.ClearDefault(cmdBase).Routing.DefaultDestinationId is null
+    && ConfigurationCommands.AddDestination(cmdBase, new("c", "C"), new DestinationLocation("c", "C:/Vault", "C", "root", "folder")) is { } withC
+    && withC.Routing.Destinations.Count == 3 && withC.Locations.Count == 3 && withC.Routing.Rules.Count == 3
+    && cmdBase.Routing.DefaultDestinationId == "b" && Untouched(cmdBase.Routing.Rules, cmdBase.Routing.Destinations, cmdBase.Locations)
+    && ConfigurationCommands.SetRuleEnabled(cmdBase, "rb2", true) is { } enabledRb2
+    && enabledRb2.Routing.Rules.Take(2).SequenceEqual(cmdRules.Take(2)) && enabledRb2.Routing.Rules[2] == cmdRules[2] with { Enabled = true }
+    && Untouched(cmdRules, enabledRb2.Routing.Destinations, enabledRb2.Locations)
+    && Untouched(ConfigurationCommands.SetDefault(cmdBase, "a").Routing.Rules, ConfigurationCommands.SetDefault(cmdBase, "a").Routing.Destinations, ConfigurationCommands.SetDefault(cmdBase, "a").Locations)
+    && Untouched(ConfigurationCommands.ClearDefault(cmdBase).Routing.Rules, ConfigurationCommands.ClearDefault(cmdBase).Routing.Destinations, ConfigurationCommands.ClearDefault(cmdBase).Locations)
+    && ConfigurationCommands.RemoveRule(cmdBase, "rb") is { } withoutRb && Untouched(cmdRules, withoutRb.Routing.Destinations, withoutRb.Locations),
+    "settings commands change only their target and never mutate the input configuration");
 var statusRequest = new NativeRequest(1, Guid.NewGuid(), "status", OperationId: recoveredCapture.OperationId);
 Check(recoverySession.Handle(statusRequest) is { Status: "confirmed", EvidenceScope: "localFilesystem", DestinationLabel: null }, "status returns original local evidence with no current destination label");
 File.Move(recoveryStore.ConfigurationPath, recoveryStore.ConfigurationPath + ".temporarily-missing");

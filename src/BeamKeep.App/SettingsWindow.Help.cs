@@ -19,7 +19,7 @@ public sealed partial class SettingsWindow
         content.Children.Add(Ui.Section(summary));
         content.Children.Add(Ui.Text("Select → Right-click → BeamKeep", 18, true));
         content.Children.Add(Ui.Text("Ctrl + Shift + Y", 14, muted: true));
-        content.Children.Add(Ui.Disclosure("How it works", Ui.Text("A place is a local folder or note. Rules send websites to a place automatically. Your note app reads the Markdown files. Open the extension to see the save result.", 13, muted: true)));
+        content.Children.Add(Ui.Disclosure("How it works", Ui.Text("A place is a local folder or note. Rules send websites to a place automatically. Your note app reads the Markdown files. Open the extension to see the save result. Each saved passage records the page's full web address, including any search terms or IDs after a \"?\".", 13, muted: true)));
     }
 
     void Browser()

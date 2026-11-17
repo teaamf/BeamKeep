@@ -102,17 +102,12 @@ public sealed partial class SettingsWindow
                 destinationChecks[destination.Id] = (message, problem); checkResult.Text = message;
                 checkResult.Foreground = problem && !SystemParameters.HighContrast ? Ui.Brush("#933B35") : Ui.Muted; check.IsEnabled = true;
             });
-            var setDefault = Ui.IconAction(Symbol.Star, isDefault ? "Default destination" : "Use as default", () => { if (Commit(c => c with { Routing = c.Routing with { DefaultDestinationId = destination.Id } }, $"Default: {destination.Label}")) Render(); }, isDefault ? "Default" : null);
+            var setDefault = Ui.IconAction(Symbol.Star, isDefault ? "Default destination" : "Use as default", () => { if (Commit(c => ConfigurationCommands.SetDefault(c, destination.Id), $"Default: {destination.Label}")) Render(); }, isDefault ? "Default" : null);
             setDefault.IsEnabled = !isDefault && editor.CanSave;
             var remove = Ui.IconAction(Symbol.Remove, "Remove destination", () =>
             {
                 if (MessageBox.Show(this, $"Remove {destination.Label} and its website rules?\n\nYour notes will remain where they are.", "Remove destination", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                if (Commit(c => new(c.Routing with
-                {
-                    Destinations = c.Routing.Destinations.Where(d => d.Id != destination.Id).ToArray(),
-                    Rules = c.Routing.Rules.Where(r => r.DestinationId != destination.Id).ToArray(),
-                    DefaultDestinationId = c.Routing.DefaultDestinationId == destination.Id ? null : c.Routing.DefaultDestinationId
-                }, c.Locations.Where(l => l.DestinationId != destination.Id).ToArray()), "Place removed · Notes kept")) Render();
+                if (Commit(c => ConfigurationCommands.RemoveDestination(c, destination.Id), "Place removed · Notes kept")) Render();
             }, danger: true); remove.IsEnabled = editor.CanSave;
             var actions = Ui.Actions(check, setDefault, remove); actions.VerticalAlignment = VerticalAlignment.Center; actions.Margin = new Thickness(0); Grid.SetColumn(actions, 1); layout.Children.Add(actions);
             list.Children.Add(Ui.Section(card));
@@ -141,7 +136,7 @@ public sealed partial class SettingsWindow
                 var relative = Path.GetRelativePath(root.FolderName, folder.FolderName); if (relative == ".") relative = "";
                 location = SafeVault.Authorize(id, root.FolderName, relative);
             }
-            return Commit(c => new(c.Routing with { Destinations = [.. c.Routing.Destinations, new DestinationProfile(id, label.Trim(), LocalMarkdownAdapter.Id, mode)] }, [.. c.Locations, location]), $"{label.Trim()} added. Set it as default or use it in a website rule.", error);
+            return Commit(c => ConfigurationCommands.AddDestination(c, new DestinationProfile(id, label.Trim(), LocalMarkdownAdapter.Id, mode), location), $"{label.Trim()} added. Set it as default or use it in a website rule.", error);
         }
         catch (BeamKeepException ex)
         {

@@ -53,12 +53,14 @@ test('extension guidance and code comparisons use only codes in the host error c
  // wording, but every host code it names must exist there; CONNECTION_LOST is extension-local.
  const catalog=new Set([...(await readFile(new URL('../../src/BeamKeep.Core/ErrorCodes.cs',import.meta.url),'utf8')).matchAll(/public const string \w+ = "([A-Z0-9_]+)";/g)].map(m=>m[1]));
  assert.ok(catalog.size>40,'catalog parsed');
- const background=await readFile(new URL('../src/background.ts',import.meta.url),'utf8');
- const guidanceSource=await readFile(new URL('../src/guidance.ts',import.meta.url),'utf8');
- const table=guidanceSource.match(/const guidance:Record<string,string>=\{([\s\S]*?)\};/);
- assert.ok(table,'guidance table found');
- const guidanceKeys=[...table[1].matchAll(/(?:^|[,{\s])([A-Z][A-Z0-9_]+):'/g)].map(m=>m[1]);
- assert.ok(guidanceKeys.length>=8,'guidance keys parsed');
- const named=[...(background+guidanceSource).matchAll(/['"]([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)['"]/g)].map(m=>m[1]).filter(c=>c!=='TRUSTED_CONTEXTS');
+ const {readdir}=await import('node:fs/promises');
+ const sourceDir=new URL('../src/',import.meta.url);
+ const background=(await Promise.all((await readdir(sourceDir)).filter(f=>f.endsWith('.ts')).map(f=>readFile(new URL(f,sourceDir),'utf8')))).join('\n');
+ // Import the real table rather than parsing its source, so quoting or formatting cannot hide a key.
+ const built=await build({entryPoints:['src/guidance.ts'],bundle:true,write:false,format:'esm',platform:'node'});
+ const {guidance}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+ const guidanceKeys=Object.keys(guidance);
+ assert.ok(guidanceKeys.length>=8,'guidance keys loaded');
+ const named=[...background.matchAll(/['"`]([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)['"`]/g)].map(m=>m[1]).filter(c=>c!=='TRUSTED_CONTEXTS');
  for(const code of new Set([...guidanceKeys,...named]))if(code!=='CONNECTION_LOST')assert.ok(catalog.has(code),`${code} is not in ErrorCodes`);
 });

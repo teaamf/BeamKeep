@@ -1,5 +1,6 @@
-import {STATUSES,allowedChoice,validCapture,validResponse,type Capture,type Destination,type Response} from './protocol';
-import {rejectionGuidance} from './guidance';
+import {allowedChoice,validCapture,validResponse,type Capture,type Destination,type Response} from './protocol';
+import {captureOutcome,statusOutcome} from './outcomes';
+import {validOperationId,validSavedState} from './session';
 
 const HOST='com.beamkeep.host';
 const SESSION_KEY='captureSession';
@@ -8,7 +9,6 @@ const CHOICE_MS=120000;
 interface State {status:string;message:string;destinations:Destination[];lastOperationId?:string;checkKind?:'handshake'|'status'}
 let lastOperationId:string|undefined;
 let checkKind:'handshake'|'status'|undefined;
-const validOperationId=(id:unknown):id is string=>typeof id==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) && id!=='00000000-0000-0000-0000-000000000000';
 let pending:Capture|null=null;
 let pendingUntil=0;
 let pendingTimer:ReturnType<typeof setTimeout>|undefined;
@@ -64,12 +64,7 @@ const initialized=(async()=>{
   const saved=(await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY];
   if(saved){
    const s=saved.state;
-   const validState=s && [...STATUSES,'saving','checking'].includes(s.status) &&
-    Object.keys(s).every(key=>['status','message','destinations','lastOperationId','checkKind'].includes(key)) &&
-    (s.lastOperationId===undefined || validOperationId(s.lastOperationId)) &&
-    (s.checkKind===undefined || s.checkKind==='handshake' || s.checkKind==='status') &&
-    typeof s.message==='string' && s.message.length<=1000 && Array.isArray(s.destinations) &&
-    validResponse({protocolVersion:1,requestId:'state',status:'ready',destinations:s.destinations},'state');
+   const validState=validSavedState(s);
    if(validOperationId(s?.lastOperationId))lastOperationId=s.lastOperationId;
    if(!validState){clearPending();await publish('unknown','The previous capture state could not be restored. Inspect the destination before capturing again.');return;}
    state={status:s.status,message:s.message,destinations:s.destinations,...(lastOperationId?{lastOperationId}:{}),...(s.checkKind?{checkKind:s.checkKind}:{})};
@@ -125,16 +120,9 @@ async function send(capture:Capture,destinationId?:string){
   if(pendingUntil<=Date.now()){clearPending();await publish('rejected','The destination choice expired. Select the text again.');busy=false;return;}
   await publish('needsDestination','Choose a configured destination within two minutes.',choices);
   if(storageReady)armExpiry();
- }else if(response.status==='needsDestination' || response.status==='rejected' && response.errorCode==='SETUP_REQUIRED'){
-  await publish('rejected','Open BeamKeep for Windows and add a destination, then select the text again. Nothing was saved.');
- }else if(response.status==='confirmed'){
-  await publish('confirmed',`Saved locally${response.destinationLabel?` to ${response.destinationLabel}`:''}. Cloud sync is separate.`);
- }else if(response.status==='partial'){
-  await publish('partial','Only part of the save completed. Inspect the destination before capturing again.');
- }else if(response.status==='unknown' || response.status==='ready'){
-  await publish('unknown','Save outcome unknown. Inspect the destination before capturing again; BeamKeep will not retry.');
  }else{
-  await publish('rejected',rejectionGuidance(response.errorCode));
+  const outcome=captureOutcome(response);
+  await publish(outcome.status,outcome.message);
  }
  busy=false;feedback();
 }
@@ -198,11 +186,8 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
    busy=true;checkKind='status';await publish('checking','Checking the last local save without resending it…');
    if(storageReady){
     const r=await request('status',undefined,undefined,lastOperationId);
-    if(r.status==='confirmed' && r.evidenceScope==='localFilesystem')await publish('confirmed','The last save was verified locally. This receipt describes the original write; later edits and cloud sync are separate.');
-    // A protocol-level rejection of STATUS does not describe the earlier write.
-    else if(r.status==='rejected' && r.evidenceScope==='localFilesystem')await publish('rejected','The last save was rejected before writing. Select the text again after fixing the destination.');
-    else if(r.status==='partial')await publish('partial','The last save was only partly completed. Inspect the destination before capturing again.');
-    else await publish('unknown','The last save could not be confirmed. Inspect the destination before capturing again; BeamKeep will not retry.');
+    const outcome=statusOutcome(r);
+    await publish(outcome.status,outcome.message);
     busy=false;feedback();
    }
   }else if(message?.type==='handshake' && !busy && !pending && storageReady){

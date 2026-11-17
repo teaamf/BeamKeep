@@ -8,6 +8,9 @@ using BeamKeep.Windows;
 namespace BeamKeep.App;
 
 internal enum SettingsPage { Overview, Destinations, Rules, Browser, Help }
+// One registry entry per settings page (redesign Phase 5, D17 registry): the sidebar button
+// and the page renderer come from the same row, so they cannot drift apart.
+internal sealed record SettingsPageEntry(SettingsPage Id, string Title, Symbol Icon, string Name, Action Render);
 
 public sealed partial class SettingsWindow : Window
 {
@@ -16,6 +19,7 @@ public sealed partial class SettingsWindow : Window
     readonly StackPanel content = new() { Margin = new Thickness(32, 28, 32, 24), MaxWidth = 1080 };
     readonly TextBlock status = Ui.Text("Local settings", 12, muted: true);
     readonly Dictionary<SettingsPage, Button> navigation = [];
+    readonly SettingsPageEntry[] pages;
     readonly ScrollViewer pageScroll;
     readonly Button undoButton;
     SettingsPage page = SettingsPage.Overview;
@@ -44,7 +48,15 @@ public sealed partial class SettingsWindow : Window
         utilities.Children.Add(Ui.Text("Local · Alpha", 12, muted: true));
         DockPanel.SetDock(utilities, Dock.Bottom); sidebar.Children.Add(utilities);
         var menu = new StackPanel { Margin = new Thickness(12, 0, 12, 0) }; sidebar.Children.Add(menu);
-        foreach (var (id, title, icon, name) in new[] { (SettingsPage.Overview, "Home", Symbol.Home, "Home"), (SettingsPage.Destinations, "Places", Symbol.Folder, "Destinations"), (SettingsPage.Rules, "Rules", Symbol.Globe, "Website rules"), (SettingsPage.Browser, "Browser", Symbol.Link, "Browser setup"), (SettingsPage.Help, "Help", Symbol.Help, "Help and recovery") })
+        pages =
+        [
+            new(SettingsPage.Overview, "Home", Symbol.Home, "Home", Overview),
+            new(SettingsPage.Destinations, "Places", Symbol.Folder, "Destinations", Destinations),
+            new(SettingsPage.Rules, "Rules", Symbol.Globe, "Website rules", Routing),
+            new(SettingsPage.Browser, "Browser", Symbol.Link, "Browser setup", Browser),
+            new(SettingsPage.Help, "Help", Symbol.Help, "Help and recovery", Help),
+        ];
+        foreach (var (id, title, icon, name, _) in pages)
         {
             var button = Ui.IconAction(icon, name, () => Navigate(id), title); button.Margin = new Thickness(0, 0, 0, 8); button.HorizontalContentAlignment = HorizontalAlignment.Left;
             navigation[id] = button; menu.Children.Add(button);
@@ -78,14 +90,7 @@ public sealed partial class SettingsWindow : Window
             button.BorderBrush = id == page ? Ui.Accent : Ui.Surface;
             button.FontWeight = id == page ? FontWeights.SemiBold : FontWeights.Normal;
         }
-        switch (page)
-        {
-            case SettingsPage.Overview: Overview(); break;
-            case SettingsPage.Destinations: Destinations(); break;
-            case SettingsPage.Rules: Routing(); break;
-            case SettingsPage.Browser: Browser(); break;
-            case SettingsPage.Help: Help(); break;
-        }
+        Array.Find(pages, entry => entry.Id == page)?.Render();
     }
     void Heading(string title, string? description = null)
     {
