@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>..\..\src\BeamKeep.App\app.manifest</ApplicationManifest>
+    <StartupObject>BeamKeep.E2E.UiaTests.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BeamKeep.App\BeamKeep.App.csproj" />
+    <ProjectReference Include="..\..\src\BeamKeep.Windows\BeamKeep.Windows.csproj" />
+    <ProjectReference Include="..\..\src\BeamKeep.Core\BeamKeep.Core.csproj" />
+  </ItemGroup>
+</Project>
