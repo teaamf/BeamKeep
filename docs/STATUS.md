@@ -1,6 +1,6 @@
 # Engineering status
 
-Latest entry: **2 December 2026 — Stage 2 workflow, hygiene, portability, contract/matrices, `§O4` negative control, and 6-page visual guide refresh (`W-1`–`W-8`, `P-A6`)**, at the end of this log. Current uncommitted working tree passes `build.ps1` (0 warnings/errors), `test.ps1` (**64 core, 264 Windows integration, 54 extension** checks, ledger 34 requirements / 208 cited checks, error inventory 64 source codes / 57 rows / 64 listed codes, 2/2 release-promotion assertions), `smoke-native-host.ps1` (11 checks), PS 5.1 `test-installer-helpers.ps1` (8 checks), `check-uia-names.ps1` (90 configured / 71 empty across 6 pages), `BeamKeep.E2E.UiaTests` (54 behavioral checks), `verify-release.ps1 -SelfTest` (30 assertions), `smoke-browser-session.mjs` (7 checks), `BeamKeep.UiReview --capture` (18 WPF screenshots), `check-visual-interface.cjs` (14 popup fixtures), `build-visual-guide.py` / `check-visual-guide.cjs` (7 sections, 21 images), and `§O4` negative control on `check-error-inventory.ps1`. High-consequence changes remain `READY_FOR_REQUIRED_REVIEW`, uncommitted.
+Latest entry: **3 December 2026 — Stage 3 sliced local commits, package/installer rebuild, SBOM, full verification, and independent review approval**, at the end of this log. Branch `workflow-handoff-2026-10-06` holds the 4 reviewed implementation/docs commits (`b3807e3..004d424`: `d71e153`, `37ae428`, `6271e93`, `004d424`) plus this doc-closure commit. `@independent-reviewer` approved `b3807e3..004d424` (`[review-approved]`, zero `[P0]`/`[P1]` defects, 3 non-blocking `[P2]`/`[P3]` notes). Rebuilt matched package (`416` files), unsigned installer `BeamKeep-Setup.exe` (`62,148,931` B, SHA-256 `52CF7135D51D627DB4EAD8799B31C19AD295876E9D456D569BFA878DF255E6B5`), and SBOM `artifacts\production\sbom.cdx.json` (`135,745` B, SHA-256 `25285169D4D89155597CDFA2DDA15CB851799CE636F0AC97D3555C282A0EBE0A`) pass `verify-package.ps1`, `verify-release.ps1 -Stage alpha -NoReport`, and the full verification suite (**64 core, 264 Windows integration, 54 extension, 54 UIA E2E, 11 packaged native-host, 8 PS 5.1 installer-helper, 30 release-verifier self-test, 7 Brave session-smoke** checks). Local alpha gates pass; `git push`, installer execution, host registration, and `Q1`–`Q3` remain open.
 
 Previous entry (15 October 2026 — BeamKeep review and development toolkit): The review of `df61b75..16edfdd` found no actionable regressions; the existing build and full test script passed. The repository skill and two personal GitHub skills are ready. The GitHub plugin is installed and authenticated connector access to `teaamf/BeamKeep` is verified.
 
@@ -680,3 +680,40 @@ Scope: integrate PR #1 (`teaamf/BeamKeep#1`) and its `[P2]` review fixes, comple
   - `build.ps1` (`0` warnings/errors), `test.ps1` (**64 core, 264 Windows integration, 54 extension** checks, ledger 34/208, inventory 64/57/64, release-promotion 2/2), `check-uia-names.ps1` (`90` configured / `71` empty), `BeamKeep.E2E.UiaTests` (**54** behavioral checks), PS 5.1 `test-installer-helpers.ps1` (**8** checks), `smoke-native-host.ps1` (**11** checks), `verify-release.ps1 -SelfTest` (**30** assertions), `smoke-browser-session.mjs` (**7** checks), `BeamKeep.UiReview --capture artifacts\ui-review-2026-12-01` (**18** captures), `check-visual-interface.cjs` (**14** popup fixtures), `build-visual-guide.py` + `check-visual-guide.cjs` (**7** sections / **21** images), `py_compile` on `scripts/extract-design-advice.py`.
 - **Not run / Approval-gated:**
   - Did not run `git commit`, `git push`, `package.ps1`, `.\register-dev-host.ps1`, `BeamKeep-Setup.exe`, `scripts/smoke-installer.ps1`, or `tools/BeamKeep.GuideFixture`; HKCU, `%LOCALAPPDATA%\BeamKeep`, and real browser profiles remain untouched. Stage 3 sliced commits, package/installer rebuild, fresh-context independent review, and `Q1`–`Q3` remain open.
+
+## Stage 3 sliced local commits, package/installer rebuild, SBOM, full verification, and independent review approval - 2026-12-03
+
+**State classification:** Local commits and fresh-context independent product review complete (`[review-approved]` for `b3807e3..004d424` with zero `[P0]`/`[P1]` defects); alpha artifact gates pass; private-beta/production release gates (`Q1`–`Q3`) remain open.
+
+- **Local Commits on `workflow-handoff-2026-10-06` (`b3807e3..004d424`):**
+  - `d71e153` — Core, Windows, Host, tests, and append-probe updates (`src/BeamKeep.Core/`, `src/BeamKeep.Windows/`, `src/BeamKeep.Host/`, `tests/BeamKeep.Core.Tests/`, `tests/BeamKeep.Windows.Tests/`, `docs/audits/append-probe/`)
+  - `37ae428` — WPF settings app, UiReview tool, and UIA E2E test updates (`src/BeamKeep.App/`, `tools/BeamKeep.UiReview/`, `tests/BeamKeep.E2E.UiaTests/`)
+  - `6271e93` — Browser extension and NSIS installer updates (`extension/`, `installer/`)
+  - `004d424` — Docs, scripts, agent workflow config, and visual guide updates (`.gitignore`, `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.github/`, `scripts/`, `README.md`, `docs/`, `output/ui/BeamKeep-Visual-Guide.html`)
+  - `git diff -- '*packages.lock.json'` remained empty across all slices.
+- **Rebuilt Package, Installer & SBOM (`package.ps1` + `scripts/write-sbom.ps1` on `004d424`):**
+  - `artifacts\package\BeamKeep`: `416` verified files, `packageInventorySha256` `767eb58467d63be93b33e9d833f3a3e2e12873fd0b80b28fcf4ff853f717e7c9`, `extensionManifestSha256` `969050a15b4699ad4c05d12c2b8ce6b831dd02caec34ee88dbf1486807faa357`.
+  - `artifacts\release\BeamKeep-Setup.exe`: `62,148,931` bytes, SHA-256 `52CF7135D51D627DB4EAD8799B31C19AD295876E9D456D569BFA878DF255E6B5`.
+  - `artifacts\production\sbom.cdx.json`: `135,745` bytes, SHA-256 `25285169D4D89155597CDFA2DDA15CB851799CE636F0AC97D3555C282A0EBE0A` (`2` frameworks, `1` installer runtime, `3` build-only packages, `416` files; inventory only).
+- **Independent Product Review (`@independent-reviewer`):**
+  - `[review-approved]` for `b3807e3..004d424` with zero unresolved `[P0]` or `[P1]` defects.
+  - Non-blocking `[P2]`/`[P3]` notes recorded for follow-up:
+    - `[P2]` `scripts/smoke-browser-session.mjs:214-245`: intermittent first-run cleanup exit `1` when a lingering `brave.exe` process outlasted the 5 s PowerShell `Get-CimInstance` cleanup window (standalone re-run exited `0` cleanly).
+    - `[P3]` `src/BeamKeep.Windows/QuickCaptureService.cs:20,40`: direct callers passing an unpaired UTF-16 surrogate hit `EncoderFallbackException` rather than `Rejected/INVALID_TEXT`, and `DestinationId=""` with a `PageUrl` hits `UNKNOWN_DESTINATION` instead of `IsNullOrWhiteSpace` fallback.
+    - `[P3]` `src/BeamKeep.Windows/DestinationCheckStore.cs:104-105` & `src/BeamKeep.Windows/DiagnosticLog.cs:230`: `WriteAtomic`/`TrimExisting` do not re-check `ReparsePoint` immediately before `File.Replace` (same-user `%LOCALAPPDATA%` scope).
+- **Checked Post-Package Verification Suite (on `004d424`; SDK `10.0.401`, PowerShell `7.5.11`, Node `v24.16.0`):**
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\build.ps1`: Host & App (`0` warnings, `0` errors) and Extension (`tsc --noEmit && node build.mjs`) passed.
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\scripts\verify-package.ps1`: verified `416` package file checksums.
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\scripts\smoke-native-host.ps1 -PackageDirectory .\artifacts\package\BeamKeep -IncludeProtocolE2E`: **11/11** checks passed.
+  - `powershell.exe -NoLogo -NoProfile -File .\scripts\test-installer-helpers.ps1` (PS 5.1): **8/8** checks passed.
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\scripts\verify-release.ps1 -SelfTest`: **30/30** synthetic schema assertions passed.
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\scripts\verify-release.ps1 -Stage alpha -NoReport`: `status: pass`, `qualified: true`, `exitCode: 0`.
+  - `.\.tools\dotnet\dotnet.exe` `docs/audits/append-probe/Probe.csproj`: **400** concurrent attempts across **20** rounds, **57** retained receipts passed.
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\scripts\measure-journal-ceiling.ps1 -Records 50`: `fillSeconds: 5`, `sealedMiB: 0`, `5` status + `5` begin + `1` `OPERATION_NOT_FOUND` + `1` new intent confirmed (temporary `artifacts\journal-ceiling\<guid>` directory deleted afterward).
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\scripts\check-uia-names.ps1`: `-Mode configured` (**90** interactive controls across 6 pages) PASS; `-Mode empty` (**71** interactive controls across 6 pages) PASS.
+  - `.\.tools\dotnet\dotnet.exe` `tests/BeamKeep.E2E.UiaTests/BeamKeep.E2E.UiaTests.csproj`: **54/54** UIA E2E behavioral checks passed.
+  - `node .\scripts\smoke-browser-session.mjs` (Brave): **7/7** checks passed.
+  - `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\test.ps1`: **64 core**, **264 Windows integration**, **54/54 extension** checks passed; **requirements ledger** `34` requirements / `208` cited checks; **error code inventory** `64` source codes / `57` rows / `64` listed codes; **release-promotion smoke** `2/2` passed.
+- **Not run / Open gates:**
+  - `git push`, `.\register-dev-host.ps1`, `BeamKeep-Setup.exe`, and `scripts/smoke-installer.ps1` were not run; HKCU, real browser profiles, and `%LOCALAPPDATA%\BeamKeep` remain untouched.
+  - Manual `Q1` (live Chrome/Edge browser capture), `Q2` (Narrator/contrast/100–200% DPI), and `Q3` (clean-profile installer lifecycle) remain open before private-beta or production release.
