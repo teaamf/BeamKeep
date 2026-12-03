@@ -5,6 +5,7 @@
 - **Downgrade control:** see §6.
 - **Review:** a fresh-context agent reviewed it (not external sign-off). Its findings F1–F7 are addressed in §4–§6.
 - **Not changed:** protocol v1 wire values and the v1 live-record format.
+- **Stage 2 (9 October 2026):** the indexed reader is proposed in §5a. It needs the owner's approval before any code is written.
 
 ## 1. Problem
 
@@ -60,6 +61,105 @@ It runs under the existing `Journal` named mutex, so it is serialized with `Begi
 
 The quota becomes a total-records ceiling of 250,000. A sealed record measures about 780 bytes (base64 of the v1 file), so that is about 200 MB. Each host process loads and hashes every segment on first use. **Before compaction is enabled, an indexed reader must replace the full load**, and the ceiling must be re-measured. A missing manifest with sealed files present is also `unknown`, never "not found".
 
+## 5a. Indexed reader (stage 2 proposal, 9 October 2026; needs owner approval)
+
+**Status:** design only. No code has changed. This section adds one new persisted file type, so it needs the owner's approval before any code is written.
+
+### Problem with the stage-1 reader
+
+`LoadSegments` reads every listed segment, hashes it with SHA-256 and builds an in-memory `Dictionary<Guid, byte[]>`. The cache in `segmentCache` only helps inside one process. A native host process starts for each browser connection, so at the 250,000 ceiling every connection reads and hashes about 200 MB and holds it in memory before answering. That is the full load that §5 says must be replaced before compaction is enabled.
+
+### Proposed format: one index file per sealed segment
+
+```text
+segments\
+  MANIFEST.json            unchanged
+  seg-000001.jsonl         unchanged
+  seg-000001.idx           new: authenticated index of seg-000001.jsonl
+```
+
+The segment and manifest formats do not change. `seg-NNNNNN.idx` is binary, little-endian, and bounded to 16 MiB:
+
+| Field | Size | Meaning |
+|---|---|---|
+| magic | 8 | ASCII `BKIDX1\n\0` |
+| segment name | 16 | ASCII `seg-NNNNNN.jsonl`, the segment this index describes |
+| segment SHA-256 | 32 | must equal the manifest entry's `sha256` |
+| segment length | 8 | exact byte length of the segment file |
+| record count | 4 | must equal the manifest entry's `records` |
+| entries | 28 × count | `operationId` (16 bytes, RFC 4122 byte order), `offset` (int64), `length` (int32, excluding the `\n`), sorted by `operationId` bytes, strictly increasing |
+| MAC | 32 | HMAC-SHA256 with the journal key over `"beamkeep-segment-index-v1\n"` followed by every preceding byte |
+
+Size is 100 + 28 × records bytes, so 250,000 records need about 7 MB of index, compared with about 200 MB of segments. Like the rest of the journal, the index holds IDs and byte positions only, never capture data.
+
+### Reader rules
+
+For a listed segment, the reader **uses** its index only if every one of these holds:
+- the MAC verifies with the journal key
+- the name, SHA-256 and record count match the authenticated manifest entry
+- the segment file's current length equals the recorded length
+- entries are strictly increasing
+- every `(offset, length + 1)` lies inside the segment, and together they tile it exactly with no gap or overlap
+
+If any of these fails, or the index is missing, the reader falls back to the stage-1 full load and hash for that segment. **The index is a cache, never an authority to report "not found".** An index can only exist with a valid MAC if it was built from bytes whose SHA-256 matched the manifest, so an ID missing from a valid index is genuinely missing from that segment.
+
+Lookup for an operation ID:
+1. Search every listed segment's index (binary search per segment; the ID ranges of different segments overlap because IDs are random).
+2. **Two or more hits:** `unknown/JOURNAL_UNAVAILABLE`, as for duplicates today.
+3. **One hit:** read exactly `length` bytes at `offset`, plus the following byte, which must be `\n`. Parse the `SegmentRecord` and require its `operationId` to equal the requested ID. Decode the record and pass it through the existing `ReadRecord` HMAC and field checks, then through the live-file comparison of §4. Any failure is `unknown/JOURNAL_UNAVAILABLE`. It does not fall back to a full load, which could only confirm the same damage.
+4. **No hit in any segment:** not sealed. The live-file rules apply, as today.
+
+Writing indexes:
+- `Compact()` writes `seg-N.idx.tmp`, then renames it write-through to `seg-N.idx`. Both steps happen after the segment rename and before the manifest replace, so a listed segment normally has its index from the start.
+- `Begin`, which holds the journal mutex, may rebuild a missing or invalid index, but only after the full load has verified that segment.
+- `Status` never writes. It stays read-only, as today.
+
+Cleanup in `Compact()`:
+- It deletes `*.idx.tmp`.
+- It deletes an `.idx` whose segment is unlisted, or is the unlisted next segment it is about to discard.
+- Any other unexplained file still stops compaction.
+
+### What changes in the guarantees (stated so the review can reject it)
+
+- **Per lookup, unchanged.** For the operation being looked up, every failure that makes it `unknown` today still does: tampered record bytes, a record moved to another ID, a transplanted segment (different key), a truncated or extended segment (length check), a deleted record (its index entry now points at the wrong bytes), a duplicate ID, and a missing key or manifest.
+- **Global, narrower.** Today *any* damage inside *any* segment makes *every* lookup `unknown` and stops all new deliveries, because each process hashes everything. With the index, damage that keeps a segment's length and leaves the index valid is detected only when an affected operation is looked up, or at the next compaction, which still hashes everything it reads. Unaffected operations keep working. This is a deliberate change of fail-closed scope from journal-wide to per-operation. The owner should approve it explicitly or reject it. A rejected alternative is to keep a full hash per process, which keeps the 200 MB cost.
+- **Unchanged and still outside the threat model:** rollback, deletion or restore by the user or same-user software. An index from an older journal state can only describe a segment with the same name, hash and length. Such a segment is the same immutable segment.
+
+### Rollback and downgrade
+
+- **Stage-1 hosts (this release):** `IsSegmentName` matches only `seg-\d{6}.jsonl`, so `LoadSegments` and `ReadKey` ignore `.idx` files and keep doing the full load. Rolling back from an index-writing host to a stage-1 host stays correct, only slower.
+- **Stage-1 `Compact()`:** an unexplained `.idx` file makes it throw `JOURNAL_UNAVAILABLE`, so it refuses rather than compacts. The shipped stage-1 host never calls it.
+- **Order:** the indexed reader must ship before, or in the same release as, the first host that compacts. Option A (installer downgrade refusal, §6) is still needed, because a pre-stage-1 host ignores segments entirely.
+
+### Stage-1 baseline (measured 10 October 2026 under Wine, not Windows)
+
+`scripts/measure-journal-ceiling.ps1` (on Windows) and the `--journal-ceiling-benchmark` probe fill a new journal and time cold processes. The first run was under Wine 9.0 on Linux, so its times are not Windows times. Memory comes mostly from the reader's own data structures.
+
+| Sealed records | Sealed size | Cold `Status` / `Begin` (operation only) | Peak working set |
+|---|---|---|---|
+| 2,000 | 1.5 MiB | 240–330 ms | 90 MiB |
+| 30,000 | 21.8 MiB | 800–1,060 ms | 195 MiB |
+
+Growth is about 23 µs and 3.8 KB per sealed record. Extrapolated to 250,000, each host process would need about 6 s and about 1 GB before answering. That confirms the full load is not acceptable at the ceiling. A run at 249,000 records on Windows is still required.
+
+### Ceiling
+
+Leave `MaximumCompactedOperations` at 250,000 until the indexed reader is measured on Windows at that size, as a cold host process running `Begin` and `Status`. Other limits that still apply:
+- 64 MiB per segment
+- 1 MiB for the manifest, about 8,000 entries
+- 16 MiB per index
+- the live-file `EnumerateFiles` count of up to 50,000 files
+
+### Qualification (Windows, before stage 2 is promoted)
+
+- **Equivalence:** for a journal compacted into several segments, each status with indexes present equals the status with every `.idx` deleted, and equals the status before compaction.
+- **Index tampering:** edited MAC, an edited entry, a reordered entry, a dropped entry, an index for another segment, an index from another install (different key), an index whose recorded length is wrong, and a truncated index. Each must fall back to the full load with unchanged results. None may report "not found" for a sealed ID.
+- **Segment damage with a valid index:** one record's bytes edited (same length) makes that operation `unknown`. An edited neighbouring record does not change this operation's result. A truncated segment makes every lookup in that segment fall back, then `unknown`.
+- **Crash points:** a stop after `idx.tmp`, after the idx rename and before the manifest, and during cleanup must give the same results as the §4 table.
+- **Rollback:** a journal with indexes, read by the stage-1 reader code path, gives identical statuses.
+- **Cost:** with 250,000 sealed records, measure the time and peak working set of a cold process for `Begin` and for `Status`, against the stage-1 full load. Record both in STATUS before the ceiling changes.
+- **Ledger:** new checks are cited under D7.
+
 ## 6. Downgrade hazard (needs an owner decision)
 
 A v1 host that sees no live file for a compacted ID treats the ID as new. **Downgrading after compaction would therefore re-open replay for every compacted operation.** Options:
@@ -78,6 +178,16 @@ Still required before a release enables compaction:
 - option A should also be added to the installer
 
 Nothing in the code can enforce that a host older than this release is never reinstalled.
+
+**Option A, added 9 October 2026:**
+- **Check:** `installer/BeamKeep.nsi` `BeamKeepCheckJournalReadable` runs first in `.onInit`, before any other check or change. If `%LOCALAPPDATA%\BeamKeep\operations-v1\segments\MANIFEST.json` exists, setup requires its first 20 bytes to be exactly `{"journalVersion":2,` (case-sensitive). That is the compact form this host writes and the only version it reads.
+- **Refusal:** anything else, including an unreadable, empty, reformatted or newer manifest, stops setup with exit code 14 and changes nothing.
+- **No manifest:** a missing manifest is allowed, because this host already reports unlisted segments as `unknown`.
+- **Limits:**
+  - The check protects only installers built from now on. The 7 October alpha installers (`f96d1b3c…` from `749b71a`, which ignores segments, and `2145c81e…` from `22953c4`, which reads them) do not have it.
+  - It cannot stop a host that is copied by hand.
+  - A later journal v3 host must keep writing the manifest at the same path with a different version, so that this installer refuses it.
+- **Evidence:** `scripts/smoke-installer.ps1` `Test-JournalVersionRefusal` (Windows).
 
 ## 7. Qualification plan (before promotion)
 

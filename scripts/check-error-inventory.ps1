@@ -6,7 +6,7 @@ $inventoryPath = Join-Path $root 'docs\production-plan\ERROR_CODE_INVENTORY.md'
 if (!(Test-Path -LiteralPath $inventoryPath)) { throw 'Error code inventory missing.' }
 
 # Literals that match the code shape but are not error codes.
-$notCodes = @('CSWINRT_USE_WINDOWS_UI_XAML_PROJECTIONS', 'TRUSTED_CONTEXTS')
+$notCodes = @('CSWINRT_USE_WINDOWS_UI_XAML_PROJECTIONS', 'TRUSTED_CONTEXTS', 'BEAMKEEP_DATA_DIR')
 
 function Get-Sources([string]$relative, [string]$filter) {
     Get-ChildItem -LiteralPath (Join-Path $root $relative) -Recurse -File -Filter $filter |
@@ -14,13 +14,14 @@ function Get-Sources([string]$relative, [string]$filter) {
 }
 
 # Source codes. Known limit: codes need at least one underscore (none without one exist on
-# 2026-11-16); single-word codes passed to BeamKeepException or a result are also collected.
+# 2026-11-16); single-word codes passed to BeamKeepException, a write result, or a
+# RoutingDecision ReasonCode are also collected.
 $found = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
 foreach ($file in (Get-Sources 'src' '*.cs')) {
     $text = Get-Content -LiteralPath $file.FullName -Raw
     foreach ($m in [regex]::Matches($text, '"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)"')) { [void]$found.Add($m.Groups[1].Value) }
-    foreach ($m in [regex]::Matches($text, 'BeamKeepException\("([A-Z][A-Z0-9_]*)"\)|new\((?:Rejected|Unknown|Partial|Confirmed), "([A-Z][A-Z0-9_]*)"\)')) {
-        $code = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+    foreach ($m in [regex]::Matches($text, 'BeamKeepException\("([A-Z][A-Z0-9_]*)"\)|new\((?:Rejected|Unknown|Partial|Confirmed), "([A-Z][A-Z0-9_]*)"\)|ReasonCode:\s*"([A-Z][A-Z0-9_]*)"|Select\([^,]+,\s*"([A-Z][A-Z0-9_]*)"\)')) {
+        $code = foreach ($g in 1..4) { if ($m.Groups[$g].Success) { $m.Groups[$g].Value; break } }
         [void]$found.Add($code)
     }
 }

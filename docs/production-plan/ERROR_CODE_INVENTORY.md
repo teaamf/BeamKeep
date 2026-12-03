@@ -1,4 +1,4 @@
-# Error code inventory (characterization, 2026-11-16)
+# Error code inventory (characterization, 2026-11-16; updated 2026-11-27)
 
 Redesign Phase 1. This is a **description of current behaviour**, not a new contract. It lists every error code string in product source so a later `ErrorCatalog` registry (Phase 2) can be checked against it. Protocol v1 wire values are frozen; renaming any code marked *wire* is a protocol change and needs explicit owner approval. [contracts/native-protocol-v1](../../contracts/native-protocol-v1/README.md) remains the authority for the wire shape; this file is not part of it.
 
@@ -93,9 +93,22 @@ Core validation and routing codes are lower case in `BeamKeep.Core` and become w
 |---|---|---|---|
 | `CONNECTION_LOST` | extension | `background.ts` port failure | unknown for captures, rejected for handshake |
 
+## Routing reason codes (`RoutingDecision.ReasonCode`)
+
+| Code | Reach | Origin | Outcome |
+|---|---|---|---|
+| `RULE_MATCH` | internal | `RoutingEngine.Resolve` matched enabled rule | resolved |
+| `DEFAULT` | internal | `RoutingEngine.Resolve` default destination fallback | resolved |
+| `NEEDS_CHOICE` | internal | `RoutingEngine.Resolve` no rule and no default | needs destination |
+| `INVALID_URL` | internal | `RoutingEngine.Resolve` invalid page/frame URL | rejected |
+| `UNKNOWN_PROFILE` | internal | `RoutingEngine.Resolve` unknown explicit destination | rejected |
+| `CONFIG_INVALID` | internal | `RoutingEngine.Resolve` invalid routing configuration | rejected |
+| `INVALID_CAPTURE` | internal | `RoutingEngine.Resolve` non-URL capture validation failure | rejected |
+| `EXPLICIT_CHOICE` | internal | `RoutingEngine.Resolve` explicit destination ID | resolved |
+
 ## Gaps
 
 - *Outcome* for `SafeVault` codes depends on the write phase (before or after mutation began) and is summarised, not enumerated per call site.
 - `CONFIGURATION_UNREADABLE` also covers two rare refusals inside the store's write step (the data directory has no parent, or the settings file became a reparse point after the revision check). Both refuse before any write; only the wording is broader than the cause.
 - The check finds codes containing an underscore, plus single-word codes passed to `BeamKeepException` or a write result; none of the latter exist today.
-- This inventory was built from source literals. Codes assembled at runtime from non-literal strings would be missed; none were found on 2026-11-16.
+- This inventory was built from source literals. Codes assembled at runtime from non-literal strings would be missed; none were found on 2026-11-16 or on re-verification on 2026-11-26/27 (64 source codes across 57 rows / 64 listed codes, including the 8 `RoutingDecision.ReasonCode` values).

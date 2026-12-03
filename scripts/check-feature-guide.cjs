@@ -1,6 +1,19 @@
 // Read-only DOM validation of the local documentation artifact in its own demo browser.
 const fs=require('fs'),path=require('path');
-const {chromium}=require('C:/Users/__/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+function loadPlaywright(){
+ if(process.env.BEAMKEEP_PLAYWRIGHT_MODULE)return require(process.env.BEAMKEEP_PLAYWRIGHT_MODULE);
+ const os=require('node:os');
+ for(const candidate of [
+  'playwright',
+  'playwright-core',
+  path.join(os.homedir(),'.cache','codex-runtimes','codex-primary-runtime','dependencies','node','node_modules','playwright'),
+  path.join(os.homedir(),'.dev','Ereader','node_modules','playwright-core')
+ ]){
+  try{return require(candidate);}catch{}
+ }
+ throw Error('Playwright module not found. Set BEAMKEEP_PLAYWRIGHT_MODULE.');
+}
+const {chromium}=loadPlaywright();
 (async()=>{
  const browser=await chromium.connectOverCDP('http://127.0.0.1:9228');
  const page=await browser.contexts()[0].newPage();

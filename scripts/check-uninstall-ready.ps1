@@ -45,7 +45,11 @@ try {
     }
 
     $volumeRoot = [IO.Path]::GetPathRoot($installRoot)
-    $current = $volumeRoot.TrimEnd([char]92)
+    if (Test-Path -LiteralPath $volumeRoot) {
+        $rootAttributes = [IO.File]::GetAttributes($volumeRoot)
+        if (($rootAttributes -band [IO.FileAttributes]::Directory) -eq 0 -or ($rootAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { exit 13 }
+    }
+    $current = $volumeRoot
     foreach ($segment in ($installRoot.Substring($volumeRoot.Length) -split '[\\/]')) {
         if ([string]::IsNullOrWhiteSpace($segment) -or $segment -eq '.' -or $segment -eq '..') { exit 13 }
         $current = [IO.Path]::Combine($current, $segment)

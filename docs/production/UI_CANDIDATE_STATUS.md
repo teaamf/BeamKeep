@@ -28,3 +28,7 @@ Packaged-host handshake/clean binary stdout, exact-origin refusal and truncated-
 ## Promotion remains withheld
 
 Alpha artifact inspection passes; private beta is unqualified; RC and production fail signing and missing qualification. Stable Chrome/Edge, filesystem adversaries/faults, active-editor append, clean installer lifecycle, accessibility/privacy, performance/SBOM and provider qualification remain empirical work. The new risk entry K17 elevates journal quota, compaction and rollback. No expiry workaround or architecture expansion was implemented. No new recording or Obsidian observation is claimed.
+
+## 6-Page UI Refresh (Nov–Dec 2026)
+
+While the historical 5 October package hashes above are preserved untouched, the desktop UI and extension popup have been refreshed to six pages (**Home**, **Capture**, **Places**, **Rules**, **Browser**, **Help**) and seven popup fixtures (adding `rejected` and `unavailable`, auto-expanded `<details>`, and `#check` visibility rules). See the [visual simplification addendum](../design-review/VISUAL_SIMPLIFICATION.md), [UX architecture](../production-plan/UX_ARCHITECTURE.md), and rebuilt [illustrated guide](../../output/ui/BeamKeep-Visual-Guide.html) (synthetic 96 DPI captures retained under `artifacts/ui-review-2026-12-01/`). Rebuilding `package.ps1` / `BeamKeep-Setup.exe` is deferred to Stage 3 (`W-2`), and `Q1`–`Q3` remain open.

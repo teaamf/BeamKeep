@@ -17,7 +17,7 @@ try {
     }
 
     $volumeRoot = [IO.Path]::GetPathRoot($installRoot)
-    $current = $volumeRoot.TrimEnd([char]92)
+    $current = $volumeRoot
     if (!(Test-RegularDirectory $volumeRoot)) { exit 10 }
     $tail = $installRoot.Substring($volumeRoot.Length)
     foreach ($segment in ($tail -split '[\\/]')) {

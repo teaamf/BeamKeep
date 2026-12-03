@@ -1,5 +1,18 @@
 const fs=require('fs'),http=require('http'),path=require('path');
-const {chromium}=require('C:/Users/__/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+function loadPlaywright(){
+ if(process.env.BEAMKEEP_PLAYWRIGHT_MODULE)return require(process.env.BEAMKEEP_PLAYWRIGHT_MODULE);
+ const os=require('node:os');
+ for(const candidate of [
+  'playwright',
+  'playwright-core',
+  path.join(os.homedir(),'.cache','codex-runtimes','codex-primary-runtime','dependencies','node','node_modules','playwright'),
+  path.join(os.homedir(),'.dev','Ereader','node_modules','playwright-core')
+ ]){
+  try{return require(candidate);}catch{}
+ }
+ throw Error('Playwright module not found. Set BEAMKEEP_PLAYWRIGHT_MODULE.');
+}
+const {chromium}=loadPlaywright();
 const root=path.resolve(__dirname,'..'),out=path.join(root,'artifacts/production/live');
 fs.mkdirSync(out,{recursive:true});
 if(fs.existsSync(path.join(out,'browser-ready.json')))throw Error('Live fixture already exists; preserve its evidence.');

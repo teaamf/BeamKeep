@@ -2,6 +2,7 @@ from pathlib import Path
 from zipfile import ZipFile
 import xml.etree.ElementTree as ET
 import json
+import os
 import re
 
 root = Path(__file__).resolve().parents[1]
@@ -11,7 +12,7 @@ names = ["emotional_design_agentic_advice", "designing_interfaces_agentic_advice
          "universal_principles_of_design_agentic_advice", "pragmatic_programmer_human_vs_agentic_advice"]
 ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 for name in names:
-    source = Path(r"C:\Users\__\Downloads") / (name + ".docx")
+    source = Path(os.environ.get("BEAMKEEP_DESIGN_ADVICE_DIR") or (Path.home() / "Downloads")) / (name + ".docx")
     with ZipFile(source) as archive:
         xml = ET.fromstring(archive.read("word/document.xml"))
         lines = []

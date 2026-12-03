@@ -1,0 +1,157 @@
+name: BeamKeep CI
+
+on:
+  pull_request:
+    branches: [main, 'workflow-handoff-*']
+  push:
+    branches: [main, 'workflow-handoff-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-build-test:
+    name: Windows build and tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      BEAMKEEP_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      DOTNET_CLI_HOME: ${{ github.workspace }}/.cache/dotnet
+
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.16.0'
+          architecture: x64
+          package-manager-cache: false
+
+      - name: Bootstrap pinned SDK and record environment
+        run: |
+          New-Item -ItemType Directory -Path artifacts/ci -Force | Out-Null
+          @(
+            "Event: $env:GITHUB_EVENT_NAME"
+            "Evaluated commit: $env:GITHUB_SHA"
+            "Source head: $env:BEAMKEEP_SOURCE_SHA"
+            "Runner: $env:RUNNER_OS $env:RUNNER_ARCH"
+            "Image: $env:ImageOS $env:ImageVersion"
+            "Operating system: $([Environment]::OSVersion.VersionString)"
+            "PowerShell: $($PSVersionTable.PSVersion)"
+            "Node: $(& node --version)"
+            "npm: $(& npm.cmd --version)"
+          ) | Tee-Object -FilePath artifacts/ci/bootstrap.log
+          & pwsh -NoLogo -NoProfile -File ./bootstrap.ps1 2>&1 |
+            Tee-Object -FilePath artifacts/ci/bootstrap.log -Append
+          $scriptExit = $LASTEXITCODE
+          if ($scriptExit -ne 0) { exit $scriptExit }
+
+      - name: Build application and extension
+        run: |
+          & pwsh -NoLogo -NoProfile -File ./build.ps1 2>&1 |
+            Tee-Object -FilePath artifacts/ci/build.log
+          $scriptExit = $LASTEXITCODE
+          if ($scriptExit -ne 0) { exit $scriptExit }
+
+      - name: Run full test suite
+        run: |
+          & pwsh -NoLogo -NoProfile -File ./test.ps1 2>&1 |
+            Tee-Object -FilePath artifacts/ci/test.log
+          $scriptExit = $LASTEXITCODE
+          if ($scriptExit -ne 0) { exit $scriptExit }
+
+      - name: Run PS 5.1 installer helper & release self-test gates
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -File ./scripts/test-installer-helpers.ps1 2>&1 |
+            Tee-Object -FilePath artifacts/ci/installer-helpers.log
+          $scriptExit = $LASTEXITCODE
+          if ($scriptExit -ne 0) { exit $scriptExit }
+          & pwsh -NoLogo -NoProfile -File ./scripts/verify-release.ps1 -SelfTest 2>&1 |
+            Tee-Object -FilePath artifacts/ci/release-selftest.log
+          $scriptExit = $LASTEXITCODE
+          if ($scriptExit -ne 0) { exit $scriptExit }
+          & pwsh -NoLogo -NoProfile -File ./scripts/smoke-native-host.ps1 2>&1 |
+            Tee-Object -FilePath artifacts/ci/native-host-smoke.log
+          $scriptExit = $LASTEXITCODE
+          if ($scriptExit -ne 0) { exit $scriptExit }
+
+      - name: Run markdown link, rule budget & portability gates
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path.TrimEnd('\','/') + '\'
+          $regex = '([A-Za-z]:\\+Users\\+|[A-Za-z]:/+Users/+|/home/[a-z])'
+          $binExt = @('.png','.jpg','.jpeg','.gif','.ico','.exe','.dll','.pdf','.bin','.zip','.docx','.svg')
+          $hits = @()
+          foreach ($f in (& git ls-files)) {
+            if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed.' }
+            if (!(Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+            if ($binExt -contains [IO.Path]::GetExtension($f).ToLowerInvariant()) { continue }
+            $lines = Get-Content -LiteralPath $f -ErrorAction SilentlyContinue
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match $regex) { $hits += "${f}:$($i+1)" }
+            }
+          }
+          if ($hits.Count -gt 0) { throw "Portability leaks: $($hits -join '; ')" }
+
+          $claudeBytes = (Get-Item -LiteralPath 'CLAUDE.md').Length
+          if ($claudeBytes -ge 3500) { throw "CLAUDE.md exceeds 3,500-byte budget: $claudeBytes bytes" }
+
+          $mdFiles = @('CLAUDE.md','AGENTS.md','README.md','.agents/skills/beamkeep-development/SKILL.md') +
+            (Get-ChildItem -Path 'docs' -Recurse -Filter '*.md' | ForEach-Object { $_.FullName })
+          $ignoredPrefixes = @('artifacts/', 'reports/', 'research_notes/', 'output/playwright/', '.tools/', '.cache/', 'tmp/')
+          $broken = [System.Collections.Generic.List[string]]::new()
+          $checked = 0; $skipped = 0
+          foreach ($f in $mdFiles) {
+            if (!(Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing required doc: $f" }
+            $dir = Split-Path (Resolve-Path -LiteralPath $f) -Parent
+            $c = Get-Content -LiteralPath $f -Raw
+            foreach ($m in [regex]::Matches($c, '\[[^\]]+\]\(([^)#\s]+)(?:#[^)\s]*)?\)')) {
+              $rawLink = $m.Groups[1].Value
+              if ($rawLink -match '^(https?:|mailto:|file:)') { continue }
+              $decoded = [Uri]::UnescapeDataString($rawLink)
+              $target = [IO.Path]::GetFullPath((Join-Path $dir $decoded))
+              if (!$target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+                $broken.Add("${f} -> ${rawLink} (escapes repo)")
+                continue
+              }
+              $rel = $target.Substring($root.Length) -replace '\\', '/'
+              if ($ignoredPrefixes | Where-Object { $rel.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) {
+                $skipped++
+                continue
+              }
+              if (!(Test-Path -LiteralPath $target)) { $broken.Add("${f} -> ${rawLink}") } else { $checked++ }
+            }
+          }
+          if ($broken.Count -gt 0) { throw "Broken relative Markdown links: $($broken -join '; ')" }
+          "PASS portability (0 hits), CLAUDE.md ($claudeBytes B < 3500), markdown links ($checked ok, $skipped gitignored skipped, 0 broken)" |
+            Tee-Object -FilePath artifacts/ci/hygiene-gates.log
+
+      - name: Check tracked files were preserved
+        if: always()
+        run: |
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Verification changed tracked files.' }
+
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beamkeep-ci-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci/*.log
+          if-no-files-found: warn
+          retention-days: 7

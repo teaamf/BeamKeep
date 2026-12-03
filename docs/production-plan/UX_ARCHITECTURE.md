@@ -30,3 +30,9 @@ Use separate state labels: Ready, Needs destination, Saved locally, Rejected bef
 ## Product comparison
 
 Run comparable research tasks in BeamKeep and Obsidian Web Clipper. Record setup burden, actions, route transparency, note quality and recoverability. Do not claim a time-saving advantage from aspiration alone.
+
+## Quick capture, recovery and inapplicable states
+
+The current six-page desktop interface adds **Capture** (`Quick capture`), **Browser → Check browser setup**, **Places → Send test capture / Remove test note**, **Help → Recovery files**, and startup corrupt-settings banners (`P-A2`) across **Home**, **Capture**, **Places**, and **Rules**. See the [visual simplification addendum](../design-review/VISUAL_SIMPLIFICATION.md) and the [illustrated visual guide](../../output/ui/BeamKeep-Visual-Guide.html).
+
+Inapplicable UI states (`§U4:47`): `offline`/network-sync states are not applicable because V1 is strictly local-only (`I6`/`D03`); remote `loading` skeletons are not applicable because bounded (`<= 1 MiB`) local JSON loads synchronously while async probes/saves show explicit `in-flight` text; multi-user/cloud-account and history-browser states are not applicable (`I10`/`D10`, `operations-v1` is replay protection only).

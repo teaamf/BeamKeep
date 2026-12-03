@@ -10,3 +10,8 @@ extension/dist/
 tmp/
 extension/.npm-cache/
 .claude/worktrees/
+reports/
+research_notes/
+output/playwright/
+__pycache__/
+*.pyc

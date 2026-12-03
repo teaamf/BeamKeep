@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 # Accessibility case uia-names-and-states (automated part): opens the real settings UI through
 # tools/BeamKeep.UiReview against its synthetic store under artifacts\ (never the user's
 # settings), visits every navigation page and checks UI Automation names and keyboard reach.
@@ -56,9 +56,20 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do { Start-Sleep -Milliseconds 200; $process.Refresh() } while ($process.MainWindowHandle -eq 0 -and [DateTime]::UtcNow -lt $deadline)
     if ($process.MainWindowHandle -eq 0) { throw 'Settings window did not appear.' }
-    Start-Sleep -Seconds 1
-    $window = $A::FromHandle($process.MainWindowHandle)
-    $pages = @('Home', 'Places · Destinations', 'Rules · Website rules', 'Browser setup', 'Help and recovery')
+    $pages = @('Home', 'Capture · Quick capture', 'Places · Destinations', 'Rules · Website rules', 'Browser setup', 'Help and recovery')
+    $homeCondition = [System.Windows.Automation.AndCondition]::new(
+        [System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button),
+        [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, 'Home'))
+    $window = $null
+    $readyDeadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        try {
+            $window = $A::FromHandle($process.MainWindowHandle)
+            if ($window -and $window.FindFirst([System.Windows.Automation.TreeScope]::Children, $homeCondition)) { break }
+        } catch { }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $readyDeadline)
+    if (!$window) { throw 'Settings UIA root did not initialize.' }
     foreach ($page in $pages) {
         $condition = [System.Windows.Automation.AndCondition]::new(
             [System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button),
