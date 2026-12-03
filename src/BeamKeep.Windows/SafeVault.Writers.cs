@@ -148,6 +148,33 @@ public static partial class SafeVault
         finally { Array.Clear(prior); Array.Clear(addition); Array.Clear(actual); }
     }
 
+    public static bool DeleteTestNote(DestinationLocation location, string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) ||
+            (!System.Text.RegularExpressions.Regex.IsMatch(fileName, @"^capture-[0-9a-f]{32}\.md$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) &&
+             !System.Text.RegularExpressions.Regex.IsMatch(fileName, @"^source-v1-[0-9a-f]{64}\.md$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        using var chain = OpenChain(location.RootPath, location.Folder, location.RootIdentity, location.FolderIdentity);
+        using var handle = OpenChild(chain, fileName, GenericRead | DeleteAccess, ShareNone, OpenExisting, out int openError, out _);
+        if (handle.IsInvalid)
+        {
+            if (openError is ErrorFileNotFound or ErrorPathNotFound) return false;
+            throw new BeamKeepException(Map(openError));
+        }
+        var info = Info(handle);
+        if (!IsOrdinaryFile(info)) throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        using var stream = new FileStream(handle, FileAccess.Read, 4096, false);
+        byte[] prefix = new byte[(int)Math.Min(512L, stream.Length)];
+        stream.ReadExactly(prefix);
+        string text = Encoding.UTF8.GetString(prefix);
+        if (!text.Contains("BeamKeep test capture", StringComparison.Ordinal))
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        var disposition = new FileDispositionInformation { DeleteFile = true };
+        if (!SetFileInformationByHandle(handle, FileDispositionInfo, ref disposition, Marshal.SizeOf<FileDispositionInformation>()))
+            throw new BeamKeepException(Map(Marshal.GetLastWin32Error()));
+        return true;
+    }
+
     // One outcome mapping for every writer: before mutation a failure is a known
     // rejection; once mutation began it is partial. Unlisted exception types propagate.
     private static LocalWriteResult? Failure(Exception exception, bool mutated, string argumentCode)

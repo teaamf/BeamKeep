@@ -33,6 +33,18 @@ public static partial class SafeVault
 
     internal static IDisposable GuardDirectory(string path) => OpenChain(path, "", null, null);
 
+    internal static string EnsureSubdirectory(string parentDirectory, string childName)
+    {
+        if (InvalidComponent(childName) || childName.Contains('\\') || childName.Contains('/') || childName.Contains(':'))
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        using var parentGuard = GuardDirectory(parentDirectory);
+        string fullParent = Path.GetFullPath(parentDirectory).TrimEnd('\\');
+        if (fullParent.Length == 2) fullParent += "\\";
+        string child = Path.Combine(fullParent, childName);
+        Directory.CreateDirectory(@"\\?\" + child);
+        return child;
+    }
+
     // Caller pins directory ancestry for the lifetime of this stream. Never follow
     // a final-component reparse point or mutate a file with aliases.
     internal static FileStream OpenDataFile(string path, bool create, bool write)

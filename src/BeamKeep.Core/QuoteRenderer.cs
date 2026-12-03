@@ -30,4 +30,21 @@ public static class QuoteRenderer
         result.Append("Captured: ").Append(capture.CapturedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)).Append('\n');
         return result.ToString();
     }
+
+    public static string RenderDesktop(string text, string title, DateTimeOffset capturedAt)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > Limits.MaxCaptureTextChars || text.Contains('\0'))
+            throw new ArgumentException("invalid_text", nameof(text));
+        if (title is null || title.Length > Limits.MaxTitleChars || title.Contains('\0'))
+            throw new ArgumentException("invalid_title", nameof(title));
+        if (capturedAt == default)
+            throw new ArgumentException("invalid_timestamp", nameof(capturedAt));
+        var result = new StringBuilder();
+        foreach (var line in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')) result.Append("> ").Append(Escape(line)).Append('\n');
+        result.Append("\nSource: ");
+        if (!string.IsNullOrWhiteSpace(title)) result.Append(Escape(title.Trim())).Append(" (Desktop quick capture)\n");
+        else result.Append("Desktop quick capture\n");
+        result.Append("Captured: ").Append(capturedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)).Append('\n');
+        return result.ToString();
+    }
 }

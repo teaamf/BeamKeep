@@ -8,6 +8,42 @@ namespace BeamKeep.Windows;
 
 public static partial class SafeVault
 {
+    public static void ValidateDataDirectory(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
+            path.StartsWith("\\\\", StringComparison.Ordinal) || path.Length < 4 || path[1] != ':' ||
+            path[2] != '\\' || path[3..].Contains(':') || path.Contains('/'))
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        var full = Path.GetFullPath(path).TrimEnd('\\');
+        if (!string.Equals(full, path.TrimEnd('\\'), StringComparison.Ordinal))
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        if (Directory.Exists(@"\\?\" + full))
+        {
+            using var guard = GuardDirectory(full);
+            return;
+        }
+        if (File.Exists(@"\\?\" + full))
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        var drive = Path.GetPathRoot(full)!;
+        if (new DriveInfo(drive).DriveFormat != "NTFS")
+            throw new BeamKeepException(ErrorCodes.UnsupportedFilesystem);
+        var parts = full[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(InvalidComponent))
+            throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+        string current = drive;
+        using var rootGuard = OpenDirectory(current);
+        foreach (var part in parts)
+        {
+            current = Path.Combine(current, part);
+            if (!Directory.Exists(@"\\?\" + current))
+            {
+                if (File.Exists(@"\\?\" + current)) throw new BeamKeepException(ErrorCodes.UnsafeDestination);
+                break;
+            }
+            using var dirGuard = OpenDirectory(current);
+        }
+    }
+
     private static DirectoryChain OpenChain(string rootPath, string folder, string? expectedIdentity, string? expectedFolderIdentity)
     {
         if (string.IsNullOrWhiteSpace(rootPath) || !Path.IsPathFullyQualified(rootPath) ||

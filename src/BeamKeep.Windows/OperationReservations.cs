@@ -1,3 +1,5 @@
+using BeamKeep.Core;
+
 namespace BeamKeep.Windows;
 
 // Keep these receipts across note edits and settings changes. They deliberately do
@@ -7,14 +9,12 @@ internal static class OperationReservations
 {
     public static bool TryReserve(string dataDirectory, Guid operationId)
     {
-        using var dataGuard = SafeVault.GuardDirectory(dataDirectory);
-        string directory = Path.Combine(dataDirectory, "append-operations");
-        Directory.CreateDirectory(directory);
+        string directory = SafeVault.EnsureSubdirectory(dataDirectory, "append-operations");
         using var operationGuard = SafeVault.GuardDirectory(directory);
         string file = Path.Combine(directory, $"{operationId:N}.reserved");
         FileStream receipt;
-        try { receipt = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
-        catch (IOException ex) when ((ex.HResult & 0xffff) is 80 or 183) { return false; }
+        try { receipt = SafeVault.OpenDataFile(file, create: true, write: true); }
+        catch (BeamKeepException ex) when (ex.Code == ErrorCodes.OperationAlreadyExists) { return false; }
         using (receipt)
         {
             receipt.Write("beamkeep-append-reservation-v1\n"u8);

@@ -10,7 +10,7 @@ internal sealed class NamedLock : IDisposable
     private readonly Mutex mutex;
     private NamedLock(Mutex mutex) => this.mutex = mutex;
 
-    public static NamedLock Acquire(string scope, string path, string busyCode)
+    public static NamedLock Acquire(string scope, string path, string busyCode, TimeSpan? timeout = null)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
         var mutex = new Mutex(false, @"Local\BeamKeep." + scope + "." + key);
@@ -18,7 +18,7 @@ internal sealed class NamedLock : IDisposable
         try
         {
             // An abandoned owner crashed mid-operation; its readers fail closed on torn state.
-            try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(5)); }
+            try { acquired = mutex.WaitOne(timeout ?? TimeSpan.FromSeconds(5)); }
             catch (AbandonedMutexException) { acquired = true; }
         }
         catch { mutex.Dispose(); throw; }

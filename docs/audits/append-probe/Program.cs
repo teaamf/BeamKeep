@@ -19,4 +19,3 @@ File.AppendAllText(path,"unrelated edit"); snapshot=File.ReadAllBytes(path);
 if(SafeVault.Append(location,key,Guid.NewGuid(),new byte[]{1}).Status!="rejected" || !snapshot.SequenceEqual(File.ReadAllBytes(path))) throw new Exception("edited file changed");
 foreach(var bad in new[]{"../escape",new string('a',63)+"/",new string('A',64)}) if(SafeVault.Append(location,bad,Guid.NewGuid(),new byte[]{1}).Status!="rejected") throw new Exception("unsafe key");
 Console.WriteLine($"PASS: 400 concurrent attempts across 20 rounds; {committed.Count} retained receipts; replay, unrelated edit and invalid source keys preserved. Fixture: {root}");
-namespace BeamKeep.Windows { public sealed record DestinationLocation(string DestinationId,string RootPath,string Folder,string RootIdentity,string FolderIdentity); public sealed class BeamKeepException(string code):Exception(code){ public string Code {get;}=code;} }

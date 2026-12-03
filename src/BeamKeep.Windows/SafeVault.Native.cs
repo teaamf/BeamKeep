@@ -8,9 +8,10 @@ namespace BeamKeep.Windows;
 
 public static partial class SafeVault
 {
-    // The executables do not declare longPathAware, and LongPathsEnabled is off by default,
-    // so a plain path fails beyond MAX_PATH. The prefix skips Win32 normalization, so only a
-    // drive-absolute path that normalization would leave unchanged may be opened.
+    // BeamKeep.App and BeamKeep.Host declare longPathAware, while non-manifest hosts such as
+    // BeamKeep.Windows.Tests (and systems with LongPathsEnabled off) still fail beyond MAX_PATH
+    // on plain paths. The \\?\ prefix skips Win32 normalization, so only a drive-absolute path
+    // that normalization would leave unchanged may be opened.
     private static SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security,
         uint disposition, uint attributes, IntPtr template)
     {
@@ -59,9 +60,13 @@ public static partial class SafeVault
         }
     }
 
-    private const uint Synchronize = 0x00100000, FileAttributeNormal = 0x80, ObjectCaseInsensitive = 0x40;
+    private const uint Synchronize = 0x00100000, DeleteAccess = 0x00010000, FileAttributeNormal = 0x80, ObjectCaseInsensitive = 0x40;
     private const uint NtFileOpen = 1, NtFileCreate = 2, NtFileOpenIf = 3, NtFileCreated = 2;
     private const uint NonDirectoryFile = 0x40, SynchronousIoNonAlert = 0x20;
+    private const int FileDispositionInfo = 4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileDispositionInformation { [MarshalAs(UnmanagedType.U1)] public bool DeleteFile; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct UnicodeString { public ushort Length, MaximumLength; public IntPtr Buffer; }
@@ -91,4 +96,7 @@ public static partial class SafeVault
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInformation information);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int fileInformationClass, ref FileDispositionInformation fileInformation, int bufferSize);
 }

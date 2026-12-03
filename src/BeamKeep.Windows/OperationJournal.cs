@@ -11,6 +11,8 @@ namespace BeamKeep.Windows;
 // Do not expire records: removing one removes cross-destination replay protection.
 public sealed partial class OperationJournal(string dataDirectory)
 {
+    private readonly TimeSpan lockTimeout = TimeSpan.FromSeconds(12);
+    internal OperationJournal(string dataDirectory, TimeSpan lockTimeout) : this(dataDirectory) => this.lockTimeout = lockTimeout;
     public const int MaximumOperations = 50_000;
     public const int MaximumRecordBytes = 4096;
     // Journal v2 sealed segments (docs/production/JOURNAL_COMPACTION_DESIGN.md).
@@ -58,35 +60,38 @@ public sealed partial class OperationJournal(string dataDirectory)
         }
     }
 
-    public Delivery Begin(CapturePayload capture, DestinationProfile destination, int revision)
+    public Delivery Begin(CapturePayload capture, DestinationProfile destination, int revision) =>
+        BeginCore(capture.OperationId, JsonSerializer.SerializeToUtf8Bytes(capture, Options), destination, revision);
+
+    internal Delivery BeginDesktop(Guid operationId, string text, string title, DateTimeOffset capturedAt, DestinationProfile destination, int revision) =>
+        BeginCore(operationId, JsonSerializer.SerializeToUtf8Bytes(new { Kind = "desktop-v1", OperationId = operationId, Text = text, Title = title, CapturedAt = capturedAt }, Options), destination, revision);
+
+    private Delivery BeginCore(Guid operationId, byte[] input, DestinationProfile destination, int revision)
     {
-        using var dataGuard = SafeVault.GuardDirectory(dataDirectory);
-        string directory = Path.Combine(dataDirectory, "operations-v1");
-        Directory.CreateDirectory(directory);
+        string directory = SafeVault.EnsureSubdirectory(dataDirectory, "operations-v1");
         IDisposable? guard = SafeVault.GuardDirectory(directory);
         FileStream? stream = null;
-        byte[] key = [], input = [], digest = [];
+        byte[] key = [], digest = [];
         NamedLock? held = null;
         try
         {
-            held = NamedLock.Acquire("Journal", directory, ErrorCodes.JournalBusy);
+            held = NamedLock.Acquire("Journal", directory, ErrorCodes.JournalBusy, lockTimeout);
             key = ReadKey(directory);
-            input = JsonSerializer.SerializeToUtf8Bytes(capture, Options);
             digest = HMACSHA256.HashData(key, input);
             string fingerprint = Convert.ToHexString(digest);
-            string file = Path.Combine(directory, $"{capture.OperationId:N}.jsonl");
+            string file = Path.Combine(directory, $"{operationId:N}.jsonl");
             // Compacted history is consulted before anything new is written. If it cannot be
             // verified, this operation may already exist, so the outcome is unknown, never new.
             Dictionary<Guid, byte[]>? compacted;
             try { compacted = LoadSegments(directory, key); }
             catch (BeamKeepException) { return new(null, null, new(Unknown, ErrorCodes.JournalUnavailable)); }
             byte[]? recorded = File.Exists(file) ? ReadFileBytes(file) ?? [] : null;
-            byte[]? sealedRecord = compacted is not null && compacted.TryGetValue(capture.OperationId, out var found) ? found : null;
+            byte[]? sealedRecord = compacted is not null && compacted.TryGetValue(operationId, out var found) ? found : null;
             if (recorded is not null || sealedRecord is not null)
             {
                 if (recorded is not null && sealedRecord is not null && !recorded.AsSpan().SequenceEqual(sealedRecord))
                     return new(null, null, new(Unknown, ErrorCodes.JournalUnavailable));
-                var prior = ReadRecord(recorded ?? sealedRecord!, capture.OperationId, key);
+                var prior = ReadRecord(recorded ?? sealedRecord!, operationId, key);
                 if (prior.Intent is null) return new(null, null, new(Unknown, ErrorCodes.JournalUnavailable));
                 bool same = CryptographicOperations.FixedTimeEquals(Convert.FromHexString(prior.Intent.Fingerprint), digest) &&
                     prior.Intent.DestinationId == destination.Id;
@@ -96,7 +101,7 @@ public sealed partial class OperationJournal(string dataDirectory)
             if (Directory.Exists(legacy))
             {
                 using var legacyGuard = SafeVault.GuardDirectory(legacy);
-                if (File.Exists(Path.Combine(legacy, $"{capture.OperationId:N}.reserved")))
+                if (File.Exists(Path.Combine(legacy, $"{operationId:N}.reserved")))
                     return new(null, null, new(Unknown, ErrorCodes.OperationAlreadyExists));
             }
             // Quota check and reservation are serialized across native processes.
@@ -104,7 +109,7 @@ public sealed partial class OperationJournal(string dataDirectory)
             if (live >= MaximumOperations || live + (compacted?.Count ?? 0) >= MaximumCompactedOperations)
                 throw new BeamKeepException(ErrorCodes.JournalFull);
             stream = SafeVault.OpenDataFile(file, create: true, write: true);
-            var intent = new Intent(1, capture.OperationId, fingerprint, destination.Id, revision, destination.Mode, DateTimeOffset.UtcNow);
+            var intent = new Intent(1, operationId, fingerprint, destination.Id, revision, destination.Mode, DateTimeOffset.UtcNow);
             string intentMac = Mac(key, JsonSerializer.SerializeToUtf8Bytes(intent, Options));
             stream.Write(JsonSerializer.SerializeToUtf8Bytes(new SignedIntent(intent, intentMac), Options));
             stream.WriteByte((byte)'\n'); stream.Flush(true);

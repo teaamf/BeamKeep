@@ -29,6 +29,38 @@ public sealed class ConfigurationEditor
         Current = next; savedRevision = next.Routing.Revision;
         CanSave = true; LoadError = null; history.Clear();
     }
+    public bool ReloadOrSetup()
+    {
+        try
+        {
+            Reload();
+            return true;
+        }
+        catch (BeamKeepException ex) when (ex.Code == ErrorCodes.SetupRequired)
+        {
+            Current = new(new(1, 1, [], [], null), []);
+            savedRevision = 0;
+            CanSave = true;
+            LoadError = null;
+            history.Clear();
+            return false;
+        }
+    }
+    public PreviousConfigurationSummary InspectPrevious() => store.InspectPrevious();
+    public string? RestorePrevious()
+    {
+        var (_, archivedName) = store.RestorePrevious();
+        Reload();
+        return archivedName;
+    }
+    public string? QuarantineUnreadableAndReset()
+    {
+        string? archivedName = store.ArchiveUnreadableToCorrupt();
+        var fresh = new WindowsConfiguration(new(1, 1, [], [], null), []);
+        store.Save(fresh, expectedRevision: 0);
+        Reload();
+        return archivedName;
+    }
     public void Commit(Func<WindowsConfiguration, WindowsConfiguration> change)
     {
         if (!CanSave) throw new BeamKeepException(ErrorCodes.InvalidConfiguration);

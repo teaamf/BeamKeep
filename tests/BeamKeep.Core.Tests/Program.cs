@@ -119,6 +119,28 @@ foreach (var (input, host) in new[] { (" EXAMPLE.COM. ", "example.com"), ("https
     Check(RoutingEngine.TryParseRuleHost(input, out var actual) && actual == host, "rule entry normalizes a valid domain or page address");
 foreach (var invalid in new[] { "javascript:alert(1)", "https://user:password@example.com/", "*.example.com", "example.com/path", "exa mple.com", "example.com\n", "file:///C:/note", "" })
     Check(!RoutingEngine.TryParseRuleHost(invalid, out _), "rule entry refuses unsafe or ambiguous input");
+Check(RoutingEngine.Resolve(capture, config).ReasonCode == "RULE_MATCH", "rule match reports RULE_MATCH reason code");
+Check(RoutingEngine.Resolve(capture with { PageUrl = "https://other.test/" }, config with { DefaultDestinationId = "b" }).ReasonCode == "DEFAULT", "default fallback reports DEFAULT reason code");
+Check(RoutingEngine.Resolve(capture with { PageUrl = "https://other.test/" }, config).ReasonCode == "NEEDS_CHOICE", "unmatched route without default reports NEEDS_CHOICE reason code");
+Check(RoutingEngine.Resolve(capture with { PageUrl = "file:///x" }, config).ReasonCode == "INVALID_URL", "invalid page URL reports INVALID_URL reason code");
+Check(RoutingEngine.Resolve(capture with { Text = " " }, config).ReasonCode == "INVALID_CAPTURE", "invalid capture text reports INVALID_CAPTURE reason code");
+Check(RoutingEngine.Resolve(capture, config, "absent").ReasonCode == "UNKNOWN_PROFILE", "unknown explicit destination reports UNKNOWN_PROFILE reason code");
+Check(RoutingEngine.Resolve(capture, config with { DefaultDestinationId = "absent" }).ReasonCode == "CONFIG_INVALID", "invalid config reports CONFIG_INVALID reason code");
+Check(RoutingEngine.Resolve(capture, config, "b").ReasonCode == "EXPLICIT_CHOICE", "explicit choice reports EXPLICIT_CHOICE reason code");
+Check(RoutingEngine.Resolve(capture, config with { Rules = [new("r1", "example.com", true, "a"), new("r2", "EXAMPLE.COM.", true, "b")] }) is { Status: RoutingStatus.Rejected, ErrorCode: "invalid_configuration", ReasonCode: "CONFIG_INVALID" },
+    "duplicate canonical rule predicates are rejected by routing engine");
+Check(RoutingEngine.Resolve(capture, config with { Rules = [new("r1", "bücher.example", false, "a"), new("r2", "xn--bcher-kva.example", false, "b")] }) is { Status: RoutingStatus.Rejected, ErrorCode: "invalid_configuration", ReasonCode: "CONFIG_INVALID" },
+    "duplicate IDN rule predicates are rejected by routing engine");
+var desktopRendered = QuoteRenderer.RenderDesktop("Line 1\r\n<script>x</script> [[link]]", "My [Note]", DateTimeOffset.Parse("2026-11-26T12:00:00Z"));
+Check(desktopRendered == "> Line 1\n> &lt;script&gt;x&lt;/script&gt; \\[\\[link\\]\\]\n\nSource: My \\[Note\\] (Desktop quick capture)\nCaptured: 2026-11-26T12:00:00.0000000+00:00\n",
+    "desktop quick capture rendering escapes markup and records clean local provenance");
+var desktopUntitled = QuoteRenderer.RenderDesktop("Body", "", DateTimeOffset.Parse("2026-11-26T12:00:00Z"));
+Check(desktopUntitled == "> Body\n\nSource: Desktop quick capture\nCaptured: 2026-11-26T12:00:00.0000000+00:00\n",
+    "desktop quick capture without title uses clean untitled local provenance");
+Check(CapturePolicy.Validate(capture with { PageUrl = "" }) == "invalid_page_url", "web capture policy remains strict when page URL is omitted");
+Check(RoutingEngine.WouldDuplicatePredicate(config.Rules, "https://EXAMPLE.COM./path", true), "WouldDuplicatePredicate detects canonical URL duplicate");
+Check(!RoutingEngine.WouldDuplicatePredicate(config.Rules, "example.com", false), "WouldDuplicatePredicate permits distinct IncludeSubdomains setting");
+Check(!RoutingEngine.WouldDuplicatePredicate(config.Rules, "example.com", true, ignoreRuleId: "r1"), "WouldDuplicatePredicate ignores the edited rule itself");
 Console.WriteLine($"{count} core checks passed.");
 
 

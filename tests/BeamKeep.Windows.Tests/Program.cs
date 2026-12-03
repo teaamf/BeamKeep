@@ -26,12 +26,126 @@ if (args.Length == 4 && args[0] == "--journal-crash-probe")
     Thread.Sleep(Timeout.Infinite); return;
 }
 
+// Compaction child for real kills: holds still at the named step, under the journal mutex, until killed.
+if (args.Length == 3 && args[0] == "--journal-compact-kill-probe")
+{
+    OperationJournal.CompactionStep = s => { if (s == args[2]) { Console.WriteLine("READY"); Console.Out.Flush(); Thread.Sleep(Timeout.Infinite); } };
+    new OperationJournal(args[1]).Compact(2);
+    Console.WriteLine("STEP_NOT_REACHED"); return;
+}
+// Compaction child for races: compacts in small batches until the stop file appears, then once more.
+if (args.Length == 3 && args[0] == "--journal-compact-race-probe")
+{
+    int passes = 0, sealedCount = 0, refused = 0;
+    Console.WriteLine("READY"); Console.Out.Flush();
+    for (bool last = false; ; )
+    {
+        last = File.Exists(args[2]);
+        // Busy or a live file still held open by the delivering process: compaction stops and the
+        // next pass resumes it. Any other failure ends the probe and fails the check.
+        try { sealedCount += new OperationJournal(args[1]).Compact(last ? 10_000 : 3); passes++; }
+        catch (Exception ex) when (ex is IOException || ex is BeamKeepException { Code: "JOURNAL_BUSY" }) { refused++; if (last && refused < 200) { Thread.Sleep(50); continue; } }
+        if (last) break;
+    }
+    Console.WriteLine($"DONE {passes} {sealedCount} {refused}"); return;
+}
+
+// Opt-in cost measurement for compaction design §5 and §5a (scripts/measure-journal-ceiling.ps1).
+// Fills a new journal with sealed records, then times cold processes. Never part of the suite.
+var benchDestination = new DestinationProfile("bench", "Bench", "markdown", "create");
+CapturePayload BenchCapture(Guid op) => new(op, op.ToString("N"), "https://bench.example/", null, "Bench", DateTimeOffset.Parse("2026-10-09T12:00:00Z"));
+string BenchProcessReport(double milliseconds, string outcome)
+{
+    using var self = System.Diagnostics.Process.GetCurrentProcess();
+    return JsonSerializer.Serialize(new { milliseconds = Math.Round(milliseconds, 1), peakWorkingSetMiB = Math.Round(self.PeakWorkingSet64 / 1048576.0, 1), outcome });
+}
+if (args.Length == 3 && args[0] is "--journal-bench-status" or "--journal-bench-begin" or "--journal-bench-new")
+{
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    string outcome;
+    if (args[0] == "--journal-bench-status") outcome = new OperationJournal(args[1]).Status(Guid.Parse(args[2])).ToString();
+    else
+    {
+        var op = args[0] == "--journal-bench-new" ? Guid.NewGuid() : Guid.Parse(args[2]);
+        using var delivery = new OperationJournal(args[1]).Begin(BenchCapture(op), benchDestination, 1);
+        outcome = delivery.Previous?.ToString() ?? "new intent";
+    }
+    Console.WriteLine(BenchProcessReport(watch.Elapsed.TotalMilliseconds, outcome)); return;
+}
+if (args.Length == 3 && args[0] == "--journal-ceiling-benchmark")
+{
+    string benchData = Path.GetFullPath(args[1]);
+    int target = int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture);
+    // Refuse an existing folder so this can never touch a real journal.
+    if (Directory.Exists(benchData) || target is < 1 or >= OperationJournal.MaximumCompactedOperations) throw new ArgumentException("Use a new folder and fewer records than the ceiling.");
+    Directory.CreateDirectory(benchData);
+    var journal = new OperationJournal(benchData);
+    var samples = new List<Guid>();
+    var fill = System.Diagnostics.Stopwatch.StartNew();
+    for (int i = 0; i < target; i++)
+    {
+        var op = Guid.NewGuid();
+        using (var delivery = journal.Begin(BenchCapture(op), benchDestination, 1)) delivery.Complete(new("confirmed", null));
+        if (i % Math.Max(1, target / 5) == 0) samples.Add(op);
+        if ((i + 1) % 10_000 == 0) journal.Compact();
+    }
+    while (journal.Compact() > 0) { }
+    fill.Stop();
+    string segments = Path.Combine(benchData, "operations-v1", "segments");
+    long sealedBytes = Directory.Exists(segments) ? Directory.EnumerateFiles(segments, "seg-*.jsonl").Sum(f => new FileInfo(f).Length) : 0;
+    Console.WriteLine(JsonSerializer.Serialize(new { records = target, fillSeconds = Math.Round(fill.Elapsed.TotalSeconds, 1), sealedMiB = Math.Round(sealedBytes / 1048576.0, 1) }));
+    foreach (var (mode, op) in samples.Select(s => ("--journal-bench-status", s)).Concat(samples.Select(s => ("--journal-bench-begin", s)))
+        .Append(("--journal-bench-status", Guid.NewGuid())).Append(("--journal-bench-new", Guid.Empty)))
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true };
+        foreach (var argument in new[] { mode, benchData, op.ToString() }) info.ArgumentList.Add(argument);
+        var wall = System.Diagnostics.Stopwatch.StartNew();
+        using var child = System.Diagnostics.Process.Start(info) ?? throw new Exception("Benchmark child did not start.");
+        string report = child.StandardOutput.ReadToEnd(); child.WaitForExit();
+        using var childDoc = JsonDocument.Parse(report);
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            mode = mode["--journal-bench-".Length..],
+            processMilliseconds = Math.Round(wall.Elapsed.TotalMilliseconds, 1),
+            child = childDoc.RootElement
+        }));
+    }
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--existing-note-probe")
 {
     var op = Guid.Parse(args[2]);
     var probe = new NativeSession(new ConfigurationStore(args[1])).Handle(new(1, Guid.NewGuid(), "capture",
         new(op, op.ToString("N"), "https://x.example/process", null, "Process test", DateTimeOffset.Parse("2026-10-03T12:00:00Z"))));
     Console.Write(JsonSerializer.Serialize(probe, ConfigurationStore.JsonOptions));
+    return;
+}
+if (args.Length == 3 && args[0] == "--seed-host-smoke")
+{
+    var seedDataDir = args[1];
+    var seedVault = args[2];
+    var seedStore = new ConfigurationStore(seedDataDir);
+    var seedLocations = new[]
+    {
+        SafeVault.Authorize("dest-create", seedVault, "NewNotes"),
+        SafeVault.Authorize("dest-append", seedVault, "ByPage"),
+        SafeVault.AuthorizeExisting("dest-existing", seedVault, "Existing", "Log.md")
+    };
+    var seedConfig = new WindowsConfiguration(
+        new(1, 1,
+            [
+                new("dest-create", "New Notes", "markdown", "create"),
+                new("dest-append", "By Page", "markdown", "append"),
+                new("dest-existing", "Existing Log", "markdown", "append-existing")
+            ],
+            [
+                new("rule-create", "create.example", false, "dest-create", true),
+                new("rule-append", "append.example", false, "dest-append", true)
+            ],
+            null),
+        seedLocations);
+    seedStore.Save(seedConfig);
     return;
 }
 
@@ -985,6 +1099,177 @@ Check(keyNotRegenerated && !File.Exists(Path.Combine(compactOperations, "key.dpa
 File.Move(Path.Combine(compactRoot, "key.away"), Path.Combine(compactOperations, "key.dpapi"));
 Check(new[] { store, markdownStore, existingStore, recoveryStore }.All(s => !Directory.Exists(Path.Combine(s.DataDirectory, "operations-v1", "segments"))),
     "shipped native sessions never compact the journal");
+// Compaction design §7: real process kills and a cross-process race, each in its own data directory.
+// After any interruption an operation reads as its prior result or unknown, never "not found".
+System.Diagnostics.Process StartJournalProbe(params string[] arguments)
+{
+    var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "BeamKeep.Windows.Tests.exe"))
+    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var argument in arguments) info.ArgumentList.Add(argument);
+    return System.Diagnostics.Process.Start(info) ?? throw new Exception("Journal probe did not start.");
+}
+bool PriorOrUnknown(LocalWriteResult actual, LocalWriteResult prior) => actual == prior || actual is { Status: "unknown", ErrorCode: "JOURNAL_UNAVAILABLE" };
+{
+    var killRoot = Path.Combine(testRoot, "compact-kill");
+    Directory.CreateDirectory(killRoot);
+    var killJournal = new OperationJournal(killRoot);
+    var killOps = new List<(CapturePayload Capture, LocalWriteResult Result)>();
+    void KillJournaled()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            var op = capture with { OperationId = Guid.NewGuid() };
+            using var delivery = killJournal.Begin(op, compactDestination, 1);
+            killOps.Add((op, delivery.Complete(compactOutcomes[i])));
+        }
+    }
+    KillJournaled();
+    killJournal.Compact();
+    foreach (var step in new[] { "segment-written", "segment-renamed", "manifest-replaced", "live-record-deleted" })
+    {
+        KillJournaled();
+        using var child = StartJournalProbe("--journal-compact-kill-probe", killRoot, step);
+        string? ready;
+        try { ready = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        finally { child.Kill(); await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20)); }
+        bool failSafe = ready == "READY" && killOps.All(x => PriorOrUnknown(killJournal.Status(x.Capture.OperationId), x.Result));
+        Check(failSafe, "actual process kill during compaction after " + step + " fails safe");
+        // Windows can briefly keep the killed process's file objects busy; recovery retries only compaction.
+        for (int attempt = 0; ; attempt++)
+        {
+            try { killJournal.Compact(); break; }
+            catch (IOException) when (attempt < 50) { await Task.Delay(100); }
+        }
+        bool exact = killOps.All(x => killJournal.Status(x.Capture.OperationId) == x.Result) &&
+            killOps.All(x => { using var again = killJournal.Begin(x.Capture, compactDestination, 1); return again.Previous == x.Result; }) &&
+            !Directory.EnumerateFiles(Path.Combine(killRoot, "operations-v1"), "*.jsonl").Any();
+        Check(exact, "actual process kill during compaction after " + step + " recovers every status without redelivery");
+    }
+}
+{
+    var raceRoot = Path.Combine(testRoot, "compact-race");
+    Directory.CreateDirectory(raceRoot);
+    var raceJournal = new OperationJournal(raceRoot);
+    var raceOps = new List<(CapturePayload Capture, LocalWriteResult Result)>();
+    int raceAttempts = 0, raceDeliveryBusy = 0;
+    bool raceStatusesSafe = true, raceReplaysExact = true;
+    void RaceDeliver(LocalWriteResult outcome)
+    {
+        var op = capture with { OperationId = Guid.NewGuid() };
+        raceAttempts++;
+        try
+        {
+            using var delivery = raceJournal.Begin(op, compactDestination, 1);
+            if (delivery.Previous is not null) { raceReplaysExact = false; return; }
+            raceOps.Add((op, delivery.Complete(outcome)));
+        }
+        catch (BeamKeepException ex) when (ex.Code == "JOURNAL_BUSY") { raceDeliveryBusy++; }
+    }
+    for (int i = 0; i < 12; i++) RaceDeliver(compactOutcomes[i % 4]);
+    string stopFile = Path.Combine(testRoot, "compact-race.stop");
+    using var child = StartJournalProbe("--journal-compact-race-probe", raceRoot, stopFile);
+    string? done = null;
+    try
+    {
+        bool started = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30)) == "READY";
+        for (int i = 0; started && i < 80; i++)
+        {
+            RaceDeliver(compactOutcomes[i % 4]);
+            var earlier = raceOps[i * 7 % raceOps.Count];
+            raceStatusesSafe &= PriorOrUnknown(raceJournal.Status(earlier.Capture.OperationId), earlier.Result);
+            try { using var again = raceJournal.Begin(earlier.Capture, compactDestination, 1); raceReplaysExact &= again.Previous == earlier.Result; }
+            catch (BeamKeepException ex) when (ex.Code == "JOURNAL_BUSY") { }
+        }
+        File.WriteAllText(stopFile, "");
+        done = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(120));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+    }
+    finally { if (!child.HasExited) child.Kill(); }
+    var counts = done?.Split(' ') ?? [];
+    bool compacted = child.ExitCode == 0 && counts.Length == 4 && counts[0] == "DONE" && int.Parse(counts[2]) > 0;
+    Check(compacted && raceStatusesSafe && raceReplaysExact && raceAttempts == 92 && raceOps.Count + raceDeliveryBusy == raceAttempts && raceOps.Count > 12,
+        "compaction in another process never reports a recorded operation as missing or changed");
+    Check(raceOps.All(x => raceJournal.Status(x.Capture.OperationId) == x.Result) &&
+        raceOps.All(x => { using var again = raceJournal.Begin(x.Capture, compactDestination, 1); return again.Previous == x.Result; }) &&
+        !Directory.EnumerateFiles(Path.Combine(raceRoot, "operations-v1"), "*.jsonl").Any(),
+        "compaction racing deliveries from another process loses and duplicates no operation");
+}
+// Hardened OperationReservations: >260 char data directory and pre-existing symlink/reparse refusal.
+{
+    var deepReserveData = Path.Combine(testRoot, "reserve-deep");
+    while (deepReserveData.Length <= 265) deepReserveData = Path.Combine(deepReserveData, "nested-reservation-dir");
+    Directory.CreateDirectory(@"\\?\" + deepReserveData);
+    var deepReserveOp = Guid.NewGuid();
+    Check(OperationReservations.TryReserve(deepReserveData, deepReserveOp), "operation reservation succeeds in a data directory beyond MAX_PATH");
+    Check(!OperationReservations.TryReserve(deepReserveData, deepReserveOp), "duplicate operation reservation returns false in a deep data directory");
+
+    var symReserveData = Path.Combine(testRoot, "reserve-reparse");
+    var symReserveOps = Path.Combine(symReserveData, "append-operations");
+    Directory.CreateDirectory(symReserveOps);
+    var symOutside = Path.Combine(testRoot, "reserve-outside.txt");
+    File.WriteAllText(symOutside, "untouched");
+    var symTargetOp = Guid.NewGuid();
+    var symFile = Path.Combine(symReserveOps, $"{symTargetOp:N}.reserved");
+    bool symlinkCreated = false;
+    try
+    {
+        File.CreateSymbolicLink(symFile, symOutside);
+        symlinkCreated = true;
+    }
+    catch (Exception)
+    {
+        // Developer Mode / SeCreateSymbolicLinkPrivilege may not be enabled; test directory junction inside append-operations as fallback.
+    }
+    if (symlinkCreated)
+    {
+        Check(!OperationReservations.TryReserve(symReserveData, symTargetOp) && File.ReadAllText(symOutside) == "untouched",
+            "operation reservation refuses a pre-existing symlink without touching its target");
+    }
+    var juncReserveData = Path.Combine(testRoot, "reserve-junction-data");
+    Directory.CreateDirectory(juncReserveData);
+    var juncTarget = Path.Combine(testRoot, "reserve-junction-target");
+    Directory.CreateDirectory(juncTarget);
+    if (!MakeJunction(Path.Combine(juncReserveData, "append-operations"), juncTarget)) throw new Exception("Reservation junction setup failed");
+    bool juncRefused = false;
+    try { OperationReservations.TryReserve(juncReserveData, Guid.NewGuid()); }
+    catch (BeamKeepException ex) { juncRefused = ex.Code == "UNSUPPORTED_REPARSE_POINT"; }
+    Check(juncRefused && !Directory.EnumerateFileSystemEntries(juncTarget).Any(), "operation reservation refuses an append-operations junction without writing outside");
+}
+// External journal lock holder still triggers JOURNAL_BUSY.
+{
+    var busyRoot = Path.Combine(testRoot, "journal-busy");
+    var busyOpsDir = Path.Combine(busyRoot, "operations-v1");
+    Directory.CreateDirectory(busyOpsDir);
+    bool threwBusy = false;
+    using (var externalLock = NamedLock.Acquire("Journal", busyOpsDir, ErrorCodes.JournalBusy))
+    {
+        Exception? workerError = null;
+        var busyThread = new Thread(() =>
+        {
+            try { new OperationJournal(busyRoot, TimeSpan.FromMilliseconds(200)).Begin(capture with { OperationId = Guid.NewGuid() }, configuration.Routing.Destinations[0], 1).Dispose(); }
+            catch (BeamKeepException ex) { threwBusy = ex.Code == ErrorCodes.JournalBusy; }
+            catch (Exception ex) { workerError = ex; }
+        });
+        busyThread.Start();
+        busyThread.Join();
+        if (workerError is not null) throw workerError;
+    }
+    Check(threwBusy, "external journal mutex holder triggers JOURNAL_BUSY");
+}
+// Duplicate-predicate rejection parity between ConfigurationStore.Validate and RoutingEngine.Resolve.
+foreach (var dupRules in new[]
+{
+    new[] { new RoutingRule("r1", "example.com", true, "research"), new RoutingRule("r2", "EXAMPLE.COM.", true, "research") },
+    new[] { new RoutingRule("r1", "bücher.example", false, "research"), new RoutingRule("r2", "xn--bcher-kva.example", false, "research") },
+})
+{
+    var dupConfig = WithLocations(validRouting with { Rules = dupRules });
+    bool storeRejected = false;
+    try { ConfigurationStore.Validate(dupConfig); } catch (BeamKeepException ex) { storeRejected = ex.Code == ErrorCodes.InvalidConfiguration; }
+    var routed = RoutingEngine.Resolve(capture, dupConfig.Routing);
+    Check(storeRejected && routed is { Status: RoutingStatus.Rejected, ErrorCode: "invalid_configuration", ReasonCode: "CONFIG_INVALID" },
+        "duplicate canonical rule predicate is rejected by both ConfigurationStore and RoutingEngine");
+}
 // Invariant I6: the native side has no network client. A new reference must be reviewed.
 var networkReferences = new[] { typeof(SafeVault).Assembly, typeof(CapturePolicy).Assembly }
     .SelectMany(a => a.GetReferencedAssemblies()).Select(r => r.Name!)
@@ -1091,6 +1376,351 @@ Check(raceFiles.SetEquals(raceConfirmed) && raceFiles.All(f => File.ReadAllBytes
 Check(raceResults.All(x => x.Result.Status is "confirmed" or "rejected"), "namespace replacement yields only confirmed or known-rejected create outcomes");
 Console.WriteLine($"INFO namespace campaign: {raceResults.Count} writes, {raceConfirmed.Count} confirmed, {swapAttempts} swap attempts, {junctionSwaps} junction and {folderSwaps} folder swaps");
 ContractChecks.Run(Check, testRoot);
+// Phase 2 backend tests: DestinationCheckStore, ConfigurationEditor.ReloadOrSetup, QuickCaptureService, DeleteTestNote, BrowserSetupChecker.
+{
+    var p2Root = Path.Combine(testRoot, "phase2-backend");
+    var p2Vault = Path.Combine(p2Root, "vault");
+    var p2State = Path.Combine(p2Root, "state");
+    Directory.CreateDirectory(Path.Combine(p2Vault, "NewNotes"));
+    Directory.CreateDirectory(Path.Combine(p2Vault, "ByPage"));
+    Directory.CreateDirectory(Path.Combine(p2Vault, "Existing"));
+    var p2ExistingPath = Path.Combine(p2Vault, "Existing", "Log.md");
+    File.WriteAllText(p2ExistingPath, "# Log\n");
+
+    // 1. ReloadOrSetup resets cleanly on missing settings without losing CanSave, and refuses corrupt JSON.
+    var p2Store = new ConfigurationStore(p2State);
+    var p2Editor = new ConfigurationEditor(p2Store);
+    Check(!p2Editor.ReloadOrSetup() && p2Editor.CanSave && p2Editor.LoadError is null, "ReloadOrSetup resets cleanly on first run without configuration.json");
+    var p2LocCreate = SafeVault.Authorize("p2-create", p2Vault, "NewNotes");
+    var p2LocAppend = SafeVault.Authorize("p2-append", p2Vault, "ByPage");
+    var p2LocExisting = SafeVault.AuthorizeExisting("p2-existing", p2Vault, "Existing", "Log.md");
+    var p2Config = new WindowsConfiguration(
+        new(1, 1,
+            [new("p2-create", "New Notes", "markdown", "create"), new("p2-append", "By Page", "markdown", "append"), new("p2-existing", "Existing Log", "markdown", "append-existing")],
+            [new("p2-rule", "quick.example", false, "p2-append")],
+            "p2-create"),
+        [p2LocCreate, p2LocAppend, p2LocExisting]);
+    p2Editor.Commit(_ => p2Config);
+    Check(p2Editor.ReloadOrSetup() && p2Editor.Current.Routing.Destinations.Count == 3, "ReloadOrSetup loads saved settings when present");
+
+    // 2. DestinationCheckStore persists checks separately from configuration.json (leaving revision & undo intact).
+    var checkStore = new DestinationCheckStore(p2State);
+    var beforeCheckBytes = File.ReadAllBytes(p2Store.ConfigurationPath);
+    var checkedAt = DateTimeOffset.Parse("2026-11-26T12:34:56Z");
+    checkStore.Record("p2-create", "Folder found · No write test", false, checkedAt);
+    Check(File.ReadAllBytes(p2Store.ConfigurationPath).SequenceEqual(beforeCheckBytes) && checkStore.Load()["p2-create"].CheckedAtUtc == checkedAt,
+        "DestinationCheckStore persists check timestamps separately from configuration.json");
+    checkStore.Remove("p2-create");
+    Check(!checkStore.Load().ContainsKey("p2-create"), "DestinationCheckStore removes cleared destination check entries");
+
+    // 3. QuickCaptureService without URL uses local desktop provenance and enforces replay protection.
+    var qcOp1 = Guid.NewGuid();
+    var qcCapturedAt = DateTimeOffset.Parse("2026-11-26T12:00:00Z");
+    var qcRes1 = QuickCaptureService.Deliver(p2Store, new(qcOp1, "Quick desktop note", "Desktop Title", null, null, qcCapturedAt));
+    var qcNote1 = Path.Combine(p2Vault, "NewNotes", $"capture-{qcOp1:N}.md");
+    var qcNoteBytes = File.Exists(qcNote1) ? File.ReadAllBytes(qcNote1) : [];
+    Check(qcRes1.Status == "confirmed" && qcRes1.DestinationLabel == "New Notes" && File.Exists(qcNote1) &&
+        File.ReadAllText(qcNote1).Contains("Source: Desktop Title (Desktop quick capture)") &&
+        !File.ReadAllText(qcNote1).Contains("http://") && !File.ReadAllText(qcNote1).Contains("https://"),
+        "QuickCaptureService delivers URL-omitted capture with clean local desktop provenance");
+    var qcReplaySame = QuickCaptureService.Deliver(p2Store, new(qcOp1, "Quick desktop note", "Desktop Title", null, null, qcCapturedAt));
+    Check(qcReplaySame is { Status: "confirmed", DestinationLabel: null } && File.ReadAllBytes(qcNote1).SequenceEqual(qcNoteBytes),
+        "QuickCaptureService returns original receipt on exact desktop replay without rewriting");
+    var qcReplayMismatch = QuickCaptureService.Deliver(p2Store, new(qcOp1, "Changed text", "Desktop Title", null, null, qcCapturedAt));
+    Check(qcReplayMismatch is { Status: "rejected", ErrorCode: "OPERATION_ID_REUSED" }, "QuickCaptureService enforces journal replay protection on desktop captures");
+    var qcByPageNoUrl = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Needs URL", "", "", "p2-append", DateTimeOffset.Parse("2026-11-26T12:00:00Z")));
+    Check(qcByPageNoUrl is { Status: "rejected", ErrorCode: "UNSUPPORTED_APPEND_SOURCE" }, "QuickCaptureService refuses By page without a source URL");
+    var qcExistingNoUrl = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Existing desktop entry", "", null, "p2-existing", DateTimeOffset.Parse("2026-11-26T12:00:00Z")));
+    Check(qcExistingNoUrl.Status == "confirmed" && File.ReadAllText(p2ExistingPath).Contains("> Existing desktop entry"),
+        "QuickCaptureService appends URL-omitted capture to One note destination");
+
+    // 4. QuickCaptureService with URL validates strictly and routes via website rules.
+    var qcInvalidUrl = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Bad url", "", "file:///etc/passwd", null, DateTimeOffset.Parse("2026-11-26T12:00:00Z")));
+    Check(qcInvalidUrl is { Status: "rejected", ErrorCode: "INVALID_PAGE_URL" }, "QuickCaptureService keeps web URL validation strict");
+    var qcRoutedUrl = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Routed quick capture", "Web Note", "https://quick.example/post", null, DateTimeOffset.Parse("2026-11-26T12:00:00Z")));
+    Check(qcRoutedUrl.Status == "confirmed" && qcRoutedUrl.DestinationLabel == "By Page", "QuickCaptureService routes URL captures through website rules");
+
+    // 5. Removable test capture + SafeVault.DeleteTestNote safety guards.
+    var (testRes, testFile) = QuickCaptureService.DeliverTestCapture(p2Store, p2Config.Routing.Destinations[0], p2LocCreate, p2Config.Routing.Revision);
+    var testFullPath = testFile is null ? "" : Path.Combine(p2Vault, "NewNotes", testFile);
+    Check(testRes.Status == "confirmed" && testFile is not null && File.Exists(testFullPath), "DeliverTestCapture writes a synthetic removable test note");
+    Check(SafeVault.DeleteTestNote(p2LocCreate, testFile!) && !File.Exists(testFullPath), "DeleteTestNote removes the synthetic test note via pinned handle");
+    var nonTestCapture = Path.Combine(p2Vault, "NewNotes", $"capture-{qcOp1:N}.md");
+    bool refusedRealNoteDelete = false;
+    try { SafeVault.DeleteTestNote(p2LocCreate, $"capture-{qcOp1:N}.md"); }
+    catch (BeamKeepException ex) { refusedRealNoteDelete = ex.Code == ErrorCodes.UnsafeDestination; }
+    Check(refusedRealNoteDelete && File.Exists(nonTestCapture), "DeleteTestNote refuses to delete non-test user notes");
+
+    // 6. BrowserSetupChecker manifest and host handshake verification (without modifying HKCU).
+    var noReg = await BrowserSetupChecker.CheckManifestsAsync(null, null);
+    Check(!noReg.Chrome.Ready && noReg.Chrome.StatusText == "Not registered" && !noReg.Edge.Ready, "BrowserSetupChecker reports Not registered when manifest path is absent");
+    static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "global.json")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Repository root not found from " + AppContext.BaseDirectory);
+    }
+    var repoRootDir = FindRepoRoot();
+    var hostExeCandidate = new[]
+    {
+        Path.Combine(repoRootDir, "src", "BeamKeep.Host", "bin", "Debug", "net10.0-windows", "BeamKeep.Host.exe"),
+        Path.Combine(repoRootDir, "src", "BeamKeep.Host", "bin", "Debug", "net10.0-windows", "win-x64", "BeamKeep.Host.exe")
+    }.FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("Built BeamKeep.Host.exe not found.");
+    {
+        var checkerDir = Path.Combine(p2Root, "browser-check");
+        Directory.CreateDirectory(checkerDir);
+        var hostStageDir = Path.Combine(checkerDir, "host");
+        Directory.CreateDirectory(hostStageDir);
+        foreach (var f in Directory.GetFiles(Path.GetDirectoryName(hostExeCandidate)!))
+            File.Copy(f, Path.Combine(hostStageDir, Path.GetFileName(f)), overwrite: true);
+        var testOrigin = "chrome-extension://iciolpmonfkjkfafodibpelfhcjfphdg/";
+        File.WriteAllText(Path.Combine(hostStageDir, "allowed-origins.json"), JsonSerializer.Serialize(new[] { testOrigin }));
+        var validManifest = Path.Combine(checkerDir, "com.beamkeep.host.json");
+        File.WriteAllText(validManifest, JsonSerializer.Serialize(new
+        {
+            name = "com.beamkeep.host",
+            description = "BeamKeep",
+            path = Path.Combine(hostStageDir, "BeamKeep.Host.exe"),
+            type = "stdio",
+            allowed_origins = new[] { testOrigin }
+        }));
+        var readyReport = await BrowserSetupChecker.CheckManifestsAsync(validManifest, Path.Combine(checkerDir, "missing.json"));
+        Check(readyReport.Chrome.Ready && readyReport.Chrome.StatusText == "Ready (handshake verified)" && !readyReport.Edge.Ready,
+            "BrowserSetupChecker verifies real host handshake from valid native manifest without touching HKCU");
+    }
+
+    // 7. SettingsMessages.CaptureOutcomeMessage keeps unknown/partial uncertain and gives specific rejection guidance.
+    {
+        var unknownMsg = SettingsMessages.CaptureOutcomeMessage(ProtocolStatus.Unknown, ErrorCodes.DestinationUnavailable);
+        var partialMsg = SettingsMessages.CaptureOutcomeMessage(ProtocolStatus.Partial, ErrorCodes.WriteVerificationFailed);
+        var diskFullMsg = SettingsMessages.CaptureOutcomeMessage(ProtocolStatus.Rejected, ErrorCodes.DiskFull);
+        var journalBusyMsg = SettingsMessages.CaptureOutcomeMessage(ProtocolStatus.Rejected, ErrorCodes.JournalBusy);
+        var permMsg = SettingsMessages.CaptureOutcomeMessage(ProtocolStatus.Rejected, ErrorCodes.PermissionDenied);
+        Check(unknownMsg.Contains("unknown", StringComparison.OrdinalIgnoreCase) &&
+              !unknownMsg.Contains("Nothing was saved", StringComparison.OrdinalIgnoreCase) &&
+              !unknownMsg.Contains("unavailable", StringComparison.OrdinalIgnoreCase) &&
+              partialMsg.Contains("partially", StringComparison.OrdinalIgnoreCase) &&
+              !partialMsg.Contains("Nothing was saved", StringComparison.OrdinalIgnoreCase) &&
+              diskFullMsg.Contains("drive is full", StringComparison.OrdinalIgnoreCase) &&
+              journalBusyMsg.Contains("still being recorded", StringComparison.OrdinalIgnoreCase) &&
+              permMsg.Contains("denied access", StringComparison.OrdinalIgnoreCase),
+            "desktop capture outcome messages preserve uncertainty on unknown/partial and guide pre-write rejections");
+    }
+
+    // 8. ConfigurationStore.Load wraps JsonException, SaveBytes supports >260 paths + read-back, and RestorePrevious / Quarantine preserve corrupt files.
+    {
+        var deepConfigDir = Path.Combine(p2Root, new string('c', 120), new string('d', 120), "state");
+        var deepStore = new ConfigurationStore(deepConfigDir);
+        var cfg1 = new WindowsConfiguration(new(1, 1, [new("p1", "Place One", "markdown", WriteModes.Create)], [], "p1"),
+            [new DestinationLocation("p1", Path.GetPathRoot(p2Root)!, "Vault", "r1", "f1")]);
+        var cfg2 = cfg1 with
+        {
+            Routing = cfg1.Routing with
+            {
+                Revision = 2,
+                Destinations = [new("p1", "Place One", "markdown", WriteModes.Create), new("p2", "Place Two", "markdown", WriteModes.Create)]
+            },
+            Locations =
+            [
+                new DestinationLocation("p1", Path.GetPathRoot(p2Root)!, "Vault", "r1", "f1"),
+                new DestinationLocation("p2", Path.GetPathRoot(p2Root)!, "Vault2", "r1", "f2")
+            ]
+        };
+        deepStore.Save(cfg1);
+        deepStore.Save(cfg2, expectedRevision: 1);
+        Check(deepConfigDir.Length > 260 && deepStore.Load().Routing.Revision == 2 && deepStore.InspectPrevious() is { Exists: true, Valid: true, Revision: 1, DestinationCount: 1 },
+            "ConfigurationStore SaveBytes and InspectPrevious work cleanly in a >260-char data directory");
+
+        File.WriteAllText(@"\\?\" + deepStore.ConfigurationPath, "{corrupt json");
+        bool wrappedInvalidConfig = false;
+        try { deepStore.Load(); }
+        catch (BeamKeepException ex) { wrappedInvalidConfig = ex.Code == ErrorCodes.InvalidConfiguration; }
+        Check(wrappedInvalidConfig, "ConfigurationStore.Load wraps malformed JSON as BeamKeepException(INVALID_CONFIGURATION)");
+
+        var editorForRecovery = new ConfigurationEditor(deepStore);
+        string? archivedCorrupt = editorForRecovery.RestorePrevious();
+        Check(editorForRecovery.LoadError is null &&
+              editorForRecovery.Current.Routing.Destinations.Count == 1 &&
+              editorForRecovery.Current.Routing.Revision == 2 &&
+              archivedCorrupt is not null &&
+              File.Exists(@"\\?\" + Path.Combine(deepConfigDir, archivedCorrupt)),
+            "ConfigurationEditor.RestorePrevious restores validated .previous snapshot and archives corrupt file");
+
+        File.WriteAllText(@"\\?\" + deepStore.ConfigurationPath, "{corrupt again");
+        var editorForQuarantine = new ConfigurationEditor(deepStore);
+        string? quarantined = editorForQuarantine.QuarantineUnreadableAndReset();
+        Check(editorForQuarantine.LoadError is null &&
+              editorForQuarantine.CanSave &&
+              editorForQuarantine.Current.Routing.Destinations.Count == 0 &&
+              quarantined is not null &&
+              File.Exists(@"\\?\" + Path.Combine(deepConfigDir, quarantined)),
+            "ConfigurationEditor.QuarantineUnreadableAndReset archives corrupt file and resets cleanly");
+    }
+
+    // 9. DiagnosticLog records privacy-safe allowlist telemetry only and captures DestinationCheckStore load errors.
+    {
+        var diagDir = Path.Combine(p2Root, "diag-check");
+        var canaryText = "SENSITIVE_PASSAGE_BODY";
+        var canaryUrl = "https://secret.example/path?token=xyz";
+        var canaryPath = @"C:\SecretVault\PrivateNote.md";
+        DiagnosticLog.Record(diagDir, "host", "host.unhandled-error", durationMs: 42, correlationId: Guid.NewGuid().ToString("N"), detailCode: ErrorCodes.DeliveryInterrupted);
+        DiagnosticLog.Record(diagDir, canaryPath, canaryUrl, durationMs: 1, correlationId: "id", detailCode: canaryText);
+        var checkStoreForDiag = new DestinationCheckStore(diagDir);
+        Directory.CreateDirectory(diagDir);
+        File.WriteAllText(checkStoreForDiag.FilePath, "{bad checks");
+        var loadedChecks = checkStoreForDiag.Load();
+        var recent = DiagnosticLog.ReadRecent(diagDir, 10);
+        string summary = DiagnosticLog.BuildSanitizedSummary(diagDir, null, ErrorCodes.InvalidConfiguration, null, 3);
+        string rawDiagFile = File.ReadAllText(DiagnosticLog.FilePath(diagDir));
+        Check(loadedChecks.Count == 0 &&
+              recent.Any(r => r.EventCode == "host.unhandled-error" && r.DetailCode == ErrorCodes.DeliveryInterrupted) &&
+              recent.Any(r => r.EventCode == "checks.load-failed") &&
+              !rawDiagFile.Contains("SENSITIVE_PASSAGE_BODY", StringComparison.Ordinal) &&
+              !rawDiagFile.Contains("https://", StringComparison.Ordinal) &&
+              !rawDiagFile.Contains("?token=xyz", StringComparison.Ordinal) &&
+              !rawDiagFile.Contains(@"C:\SecretVault", StringComparison.Ordinal) &&
+              summary.Contains("JournalRecords: 3 / 50000", StringComparison.Ordinal),
+            "DiagnosticLog omits capture, URL, and path canaries while recording allowlist diagnostics");
+
+        DiagnosticLog.Record(diagDir, "app", "settings.save-failed", detailCode: ErrorCodes.ConfigurationBusy);
+        DiagnosticLog.Record(diagDir, "app", "settings.save-failed", detailCode: canaryPath);
+        DiagnosticLog.Record(diagDir, "app", "settings.undo-failed", detailCode: ErrorCodes.NoUndo);
+        DiagnosticLog.Record(diagDir, "app", "settings.undo-failed", detailCode: canaryUrl);
+        checkStoreForDiag.Record("dest-ro", $"{canaryText} {canaryUrl} {canaryPath}", true);
+        File.SetAttributes(checkStoreForDiag.FilePath, FileAttributes.ReadOnly);
+        try { checkStoreForDiag.Remove("dest-ro"); }
+        finally { File.SetAttributes(checkStoreForDiag.FilePath, FileAttributes.Normal); }
+        var recentAfter = DiagnosticLog.ReadRecent(diagDir, 20);
+        string summaryAfter = DiagnosticLog.BuildSanitizedSummary(diagDir, null, ErrorCodes.InvalidConfiguration, null, 3);
+        string rawDiagAfter = File.ReadAllText(DiagnosticLog.FilePath(diagDir));
+        Check(recentAfter.Any(r => r.EventCode == "settings.save-failed" && r.DetailCode == ErrorCodes.ConfigurationBusy) &&
+              recentAfter.Any(r => r.EventCode == "settings.save-failed" && r.DetailCode is null) &&
+              recentAfter.Any(r => r.EventCode == "settings.undo-failed" && r.DetailCode == ErrorCodes.NoUndo) &&
+              recentAfter.Any(r => r.EventCode == "settings.undo-failed" && r.DetailCode is null) &&
+              recentAfter.Any(r => r.EventCode == "checks.remove-failed" && r.DetailCode is null) &&
+              summaryAfter.Contains("settings.save-failed (CONFIGURATION_BUSY)", StringComparison.Ordinal) &&
+              summaryAfter.Contains("settings.undo-failed (NO_UNDO)", StringComparison.Ordinal) &&
+              summaryAfter.Contains("checks.remove-failed", StringComparison.Ordinal) &&
+              !rawDiagAfter.Contains("SENSITIVE_PASSAGE_BODY", StringComparison.Ordinal) &&
+              !rawDiagAfter.Contains("https://", StringComparison.Ordinal) &&
+              !rawDiagAfter.Contains("?token=xyz", StringComparison.Ordinal) &&
+              !rawDiagAfter.Contains(@"C:\SecretVault", StringComparison.Ordinal) &&
+              !summaryAfter.Contains("SENSITIVE_PASSAGE_BODY", StringComparison.Ordinal) &&
+              !summaryAfter.Contains("https://", StringComparison.Ordinal) &&
+              !summaryAfter.Contains("?token=xyz", StringComparison.Ordinal) &&
+              !summaryAfter.Contains(@"C:\SecretVault", StringComparison.Ordinal),
+            "DiagnosticLog records settings save/undo and check-removal allowlist events without leaking paths or text");
+    }
+
+    // 10. P-A4a telemetry events, DurationMs clamping, CorrelationId sanitization/formatting, journal ceiling warnings, and DeliverTestCapture operationId correlation.
+    {
+        var diagP4a = Path.Combine(p2Root, "diag-p4a");
+        var canaryText = "SENSITIVE_PASSAGE_BODY";
+        var canaryUrl = "https://secret.example/path?token=xyz";
+        var canaryPath = @"C:\SecretVault\PrivateNote.md";
+        var corrGuid1 = Guid.NewGuid();
+        var corrGuid2 = Guid.NewGuid();
+        string corrN1 = corrGuid1.ToString("N");
+        string corrD2 = corrGuid2.ToString("D");
+        string corrN2 = corrGuid2.ToString("N");
+
+        DiagnosticLog.Record(diagP4a, "app", "clipboard.busy", durationMs: 17);
+        DiagnosticLog.Record(diagP4a, "app", "destination.auth-failed", durationMs: -5, detailCode: ErrorCodes.DestinationUnavailable);
+        DiagnosticLog.Record(diagP4a, "app", "destination.test-delete-failed", durationMs: 25, detailCode: ErrorCodes.UnsafeDestination);
+        DiagnosticLog.Record(diagP4a, "app", "capture.quick-failed", durationMs: 123, correlationId: corrN1, detailCode: ErrorCodes.DestinationBusy);
+        DiagnosticLog.Record(diagP4a, "app", "capture.test-failed", durationMs: 88, correlationId: corrD2, detailCode: ErrorCodes.JournalFull);
+        DiagnosticLog.Record(diagP4a, "app", canaryUrl, durationMs: 4, correlationId: canaryText, detailCode: canaryPath);
+
+        var p4aRecent = DiagnosticLog.ReadRecent(diagP4a, 20);
+        string p4aSummary = DiagnosticLog.BuildSanitizedSummary(diagP4a, null, null, null, 39_999);
+        string p4aSummary80 = DiagnosticLog.BuildSanitizedSummary(diagP4a, null, null, null, 40_000);
+        string p4aSummary100 = DiagnosticLog.BuildSanitizedSummary(diagP4a, null, null, null, 50_000);
+        string rawP4a = File.ReadAllText(DiagnosticLog.FilePath(diagP4a));
+
+        Check(p4aRecent.Any(r => r.EventCode == "clipboard.busy" && r.DurationMs == 17) &&
+              p4aRecent.Any(r => r.EventCode == "destination.auth-failed" && r.DurationMs == 0 && r.DetailCode == ErrorCodes.DestinationUnavailable) &&
+              p4aRecent.Any(r => r.EventCode == "destination.test-delete-failed" && r.DurationMs == 25 && r.DetailCode == ErrorCodes.UnsafeDestination) &&
+              p4aRecent.Any(r => r.EventCode == "capture.quick-failed" && r.DurationMs == 123 && r.CorrelationId == corrN1 && r.DetailCode == ErrorCodes.DestinationBusy) &&
+              p4aRecent.Any(r => r.EventCode == "capture.test-failed" && r.DurationMs == 88 && r.CorrelationId == corrN2 && r.DetailCode == ErrorCodes.JournalFull) &&
+              p4aRecent.Any(r => r.EventCode == "unknown.event" && r.CorrelationId is null && r.DetailCode is null),
+            "DiagnosticLog records P-A4a allowlist events, clamps negative DurationMs, and normalizes/sanitizes CorrelationId");
+
+        Check(p4aSummary.Contains($"capture.quick-failed (DESTINATION_BUSY) 123ms id={corrN1}", StringComparison.Ordinal) &&
+              p4aSummary.Contains($"capture.test-failed (JOURNAL_FULL) 88ms id={corrN2}", StringComparison.Ordinal) &&
+              !p4aSummary.Contains("4ms id=", StringComparison.Ordinal) &&
+              !rawP4a.Contains("SENSITIVE_PASSAGE_BODY", StringComparison.Ordinal) &&
+              !rawP4a.Contains("https://", StringComparison.Ordinal) &&
+              !rawP4a.Contains("?token=xyz", StringComparison.Ordinal) &&
+              !rawP4a.Contains(@"C:\SecretVault", StringComparison.Ordinal) &&
+              !p4aSummary.Contains("SENSITIVE_PASSAGE_BODY", StringComparison.Ordinal) &&
+              !p4aSummary.Contains("https://", StringComparison.Ordinal) &&
+              !p4aSummary.Contains("?token=xyz", StringComparison.Ordinal) &&
+              !p4aSummary.Contains(@"C:\SecretVault", StringComparison.Ordinal),
+            "DiagnosticLog formats sanitized correlation IDs in RecentEvents and strips canaries");
+
+        Check(p4aSummary.Contains("JournalRecords: 39999 / 50000", StringComparison.Ordinal) &&
+              !p4aSummary.Contains("JournalWarning:", StringComparison.Ordinal) &&
+              p4aSummary80.Contains("JournalRecords: 40000 / 50000", StringComparison.Ordinal) &&
+              p4aSummary80.Contains("JournalWarning:", StringComparison.Ordinal) &&
+              p4aSummary80.Contains("80%", StringComparison.Ordinal) &&
+              p4aSummary100.Contains("JournalRecords: 50000 / 50000", StringComparison.Ordinal) &&
+              p4aSummary100.Contains("JournalWarning:", StringComparison.Ordinal) &&
+              p4aSummary100.Contains("100%", StringComparison.Ordinal),
+            "DiagnosticLog.BuildSanitizedSummary emits journal ceiling warnings at 80% (40000) and 100% (50000) only");
+
+        var explicitOpId = Guid.NewGuid();
+        var (corrTestRes, corrTestFile) = QuickCaptureService.DeliverTestCapture(p2Store, p2Config.Routing.Destinations[0], p2LocCreate, p2Config.Routing.Revision, explicitOpId);
+        var corrTestPath = corrTestFile is null ? "" : Path.Combine(p2Vault, "NewNotes", corrTestFile);
+        Check(corrTestRes.Status == "confirmed" &&
+              corrTestFile == $"capture-{explicitOpId:N}.md" &&
+              File.Exists(corrTestPath) &&
+              SafeVault.DeleteTestNote(p2LocCreate, corrTestFile!),
+            "DeliverTestCapture uses caller-supplied operationId when provided and preserves DeleteTestNote cleanup");
+
+        // Regression: Guid.Empty correlationId rejection and DiagnosticLog.ReadRecent sanitization of tampered JSONL.
+        var diagTamper = Path.Combine(p2Root, "diag-tamper");
+        DiagnosticLog.Record(diagTamper, "app", "capture.quick-failed", durationMs: 12, correlationId: Guid.Empty.ToString("D"), detailCode: ErrorCodes.DestinationBusy);
+        DiagnosticLog.Record(diagTamper, "app", "capture.test-failed", durationMs: 15, correlationId: Guid.Empty.ToString("N"), detailCode: ErrorCodes.JournalFull);
+        string rawEmptyCorr = File.ReadAllText(DiagnosticLog.FilePath(diagTamper));
+        var emptyCorrEntries = DiagnosticLog.ReadRecent(diagTamper, 10);
+        string emptyCorrSummary = DiagnosticLog.BuildSanitizedSummary(diagTamper, null, null, null, 0);
+        Check(emptyCorrEntries.Count == 2 &&
+              emptyCorrEntries.All(e => e.CorrelationId is null) &&
+              !rawEmptyCorr.Contains("00000000000000000000000000000000", StringComparison.Ordinal) &&
+              rawEmptyCorr.Contains("\"correlationId\":null", StringComparison.Ordinal) &&
+              !emptyCorrSummary.Contains("id=00000000000000000000000000000000", StringComparison.Ordinal),
+            "DiagnosticLog rejects Guid.Empty correlationId in Record, ReadRecent, and BuildSanitizedSummary");
+
+        File.AppendAllLines(DiagnosticLog.FilePath(diagTamper),
+        [
+            "{\"timestampUtc\":\"2026-12-01T00:00:00Z\",\"component\":\"https://evil.test?tok=1\",\"eventCode\":\"C:\\\\SecretVault\\\\evil\\r\\n\",\"durationMs\":-999,\"correlationId\":\"../../secret\",\"detailCode\":\"SENSITIVE_PASSAGE_BODY\",\"appVersion\":\"9.9.9\\r\\nINJECT\"}",
+            "{\"timestampUtc\":\"2026-12-01T00:00:01Z\",\"component\":\"app\",\"eventCode\":\"capture.test-failed\",\"durationMs\":-1,\"correlationId\":\"00000000-0000-0000-0000-000000000000\",\"detailCode\":\"DESTINATION_UNAVAILABLE\",\"appVersion\":\"https://evil.test\"}"
+        ]);
+        var tamperedRead = DiagnosticLog.ReadRecent(diagTamper, 10);
+        var tamperedFirst = tamperedRead[tamperedRead.Count - 2];
+        var tamperedSecond = tamperedRead[tamperedRead.Count - 1];
+        string tamperedSummary = DiagnosticLog.BuildSanitizedSummary(diagTamper, null, null, null, 0);
+        Check(tamperedFirst.Component == "unknown" &&
+              tamperedFirst.EventCode == "unknown.event" &&
+              tamperedFirst.DurationMs == 0 &&
+              tamperedFirst.CorrelationId is null &&
+              tamperedFirst.DetailCode is null &&
+              tamperedFirst.AppVersion == "unknown" &&
+              tamperedSecond.Component == "app" &&
+              tamperedSecond.EventCode == "capture.test-failed" &&
+              tamperedSecond.DurationMs == 0 &&
+              tamperedSecond.CorrelationId is null &&
+              tamperedSecond.DetailCode == ErrorCodes.DestinationUnavailable &&
+              tamperedSecond.AppVersion == "unknown" &&
+              !tamperedSummary.Contains("id=00000000000000000000000000000000", StringComparison.Ordinal) &&
+              !tamperedSummary.Contains("https://", StringComparison.Ordinal) &&
+              !tamperedSummary.Contains("SecretVault", StringComparison.Ordinal) &&
+              !tamperedSummary.Contains("SENSITIVE_PASSAGE_BODY", StringComparison.Ordinal) &&
+              !tamperedSummary.Contains("INJECT", StringComparison.Ordinal),
+            "DiagnosticLog.ReadRecent sanitizes tampered JSONL fields and rejects Guid.Empty");
+    }
+}
 Console.WriteLine($"{count} Windows integration checks passed. Artifacts retained in the test output directory.");
 
 
