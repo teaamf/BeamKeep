@@ -1,6 +1,7 @@
 import {allowedChoice,validCapture,validResponse,type Capture,type Destination,type Response} from './protocol';
 import {captureOutcome,statusOutcome} from './outcomes';
 import {validOperationId,validSavedState} from './session';
+import {extractDocumentSelection} from './selection';
 
 const HOST='com.beamkeep.host';
 const SESSION_KEY='captureSession';
@@ -156,18 +157,12 @@ chrome.commands.onCommand.addListener(async command=>{
  try{
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
   if(tab?.id==null)throw Error();
-  const results=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
-   const active=document.activeElement;
-   if(active instanceof HTMLIFrameElement || active instanceof HTMLInputElement && active.type==='password')return {text:'',url:location.href,title:document.title};
-   const text=active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement && ['text','search','url','email','tel'].includes(active.type)
-    ?active.value.slice(active.selectionStart??0,active.selectionEnd??0):window.getSelection()?.toString()??'';
-   return {text,url:location.href,title:document.title};
-  }});
+  const results=await chrome.scripting.executeScript({target:{tabId:tab.id},func:extractDocumentSelection});
   const result=results[0];
   if(!result?.result?.text.trim()){
    if(!busy && !pending)await publish('rejected','No selection found in this page. For an embedded frame, use its selection context menu.');return;
   }
-  await capture(result.result.text,result.result.url,result.frameId===0?null:result.result.url,result.result.title);
+  await capture(result.result.text,result.result.url,null,result.result.title);
  }catch{
   if(!busy && !pending)await publish('rejected','This page does not allow selection access. Try the selection context menu on a regular web page.');
  }

@@ -109,11 +109,24 @@ test('an uncertain result cannot be hidden by setup guidance or a stale cancel',
  assert.equal(await status(h),'unknown');await h.message({type:'cancel'});assert.equal(await status(h),'unknown');
  assert.doesNotMatch((await h.message({type:'state'})).message,/Nothing was saved/);
 });
+test('known pre-write rejections get specific guidance, and the same codes stay uncertain when unknown',async()=>{
+ for(const [code,pattern] of [['JOURNAL_BUSY',/Another save is still being recorded/],['DISK_FULL',/drive is full/],['PERMISSION_DENIED',/denied access/]]){
+  const h=harness();await h.capture();h.respond('rejected',{errorCode:code});await h.flush();
+  const rejected=await h.message({type:'state'});
+  assert.equal(rejected.status,'rejected',code);assert.match(rejected.message,pattern,code);assert.match(rejected.message,/Nothing was saved/,code);
+  const u=harness();await u.capture();u.respond('unknown',{errorCode:code});await u.flush();
+  const unknown=await u.message({type:'state'});
+  assert.equal(unknown.status,'unknown',code);assert.doesNotMatch(unknown.message,/Nothing was saved/,code);
+  assert.equal(h.ports.length+u.ports.length,2,code);
+ }
+});
 test('shortcut captures the document snapshot returned by injection after navigation',async()=>{
  const h=harness();h.chrome.tabs.query=async()=>[{id:1,url:'https://example.com/old',title:'Old'}];
  h.chrome.scripting={executeScript:async()=>[{frameId:0,result:{text:'New passage',url:'https://example.com/new',title:'New'}}]};
  h.chrome.commands.onCommand.emit('capture-selection');await h.flush();
- assert.equal(h.ports[0].sent[0].capture.pageUrl,'https://example.com/new');assert.equal(h.ports[0].sent[0].capture.title,'New');
+ assert.equal(h.ports[0].sent[0].capture.pageUrl,'https://example.com/new');
+ assert.equal(h.ports[0].sent[0].capture.frameUrl,null);
+ assert.equal(h.ports[0].sent[0].capture.title,'New');
 });
 test('another chooser response never extends the original selection deadline',async()=>{
  const h=harness();await chooser(h);const deadline=h.shared.data.captureSession.pendingUntil;await h.advance(45000);

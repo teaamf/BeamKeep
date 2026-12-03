@@ -9,6 +9,7 @@ const choices=document.querySelector<HTMLDivElement>('#choices')!;
 const cancel=document.querySelector<HTMLButtonElement>('#cancel')!;
 const check=document.querySelector<HTMLButtonElement>('#check')!;
 const recover=document.querySelector<HTMLButtonElement>('#recover')!;
+const details=document.querySelector<HTMLDetailsElement>('details');
 let refreshTimer:ReturnType<typeof setTimeout>|undefined;
 let displayedChoices='';
 async function update(message:{type:string;id?:string}){
@@ -24,17 +25,18 @@ async function update(message:{type:string;id?:string}){
   title.textContent=view.title;next.textContent=view.next;next.hidden=!view.next;
   symbol.setAttribute('href','#icon-'+view.icon);result.dataset.state=state.status;
   if(status.textContent!==state.message)status.textContent=state.message;
+  if(details)details.open=state.status==='rejected' || state.status==='unknown' || state.status==='partial';
   const signature=JSON.stringify(state.destinations);
   if(signature!==displayedChoices){
    displayedChoices=signature;choices.replaceChildren();
    for(const destination of state.destinations as Destination[]){const button=document.createElement('button');button.className='destination';button.textContent=destination.label;button.onclick=()=>void update({type:'choose',id:destination.id});choices.append(button);}
   }
   cancel.hidden=state.status!=='needsDestination';
-  check.hidden=state.status==='needsDestination' || !!state.lastOperationId;
+  check.hidden=state.status==='needsDestination' || state.status==='unknown' || state.status==='partial' || saving;
   recover.hidden=!state.lastOperationId || state.status==='needsDestination';
   // Refresh expiry, cancellation and results in every open popup. Never resend content.
   if(saving || state.status==='needsDestination')refreshTimer=setTimeout(()=>void update({type:'state'}),saving?250:500);
- }catch{unavailable=true;choices.replaceChildren();displayedChoices='';cancel.hidden=true;recover.hidden=true;title.textContent='Unavailable';next.textContent='Reopen this popup.';next.hidden=false;symbol.setAttribute('href','#icon-warning');result.dataset.state='unknown';status.textContent='Extension unavailable. Reopen this popup.';}
+ }catch{unavailable=true;choices.replaceChildren();displayedChoices='';cancel.hidden=true;recover.hidden=true;title.textContent='Unavailable';next.textContent='Reopen this popup.';next.hidden=false;symbol.setAttribute('href','#icon-warning');result.dataset.state='unknown';status.textContent='Extension unavailable. Reopen this popup.';if(details)details.open=true;}
  for(const button of document.querySelectorAll('button'))button.disabled=saving || unavailable;
 }
 cancel.onclick=()=>void update({type:'cancel'});

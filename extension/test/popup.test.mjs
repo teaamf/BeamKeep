@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {build} from 'esbuild';
 function controls(overrides={}) {
- return Object.fromEntries(['status','choices','cancel','check','recover','result-title','next','result-symbol','result'].map(id=>[id,{disabled:false,hidden:false,textContent:'',dataset:{},setAttribute(name,value){this[name]=value},replaceChildren(){},append(){},...overrides}]));
+ return Object.fromEntries(['status','choices','cancel','check','recover','result-title','next','result-symbol','result','details'].map(id=>[id,{disabled:false,hidden:false,open:false,textContent:'',dataset:{},setAttribute(name,value){this[name]=value},replaceChildren(){},append(){},...overrides}]));
 }
 test('popup follows an in-flight save with status-only requests',async()=>{
  const bundle=await build({entryPoints:['src/popup.ts'],bundle:true,write:false,format:'iife',platform:'browser'});
@@ -93,4 +93,30 @@ test('popup transport loss never leaves a success symbol or offers capture',asyn
  for(let i=0;i<8;i++)await Promise.resolve();
  assert.equal(elements['result-title'].textContent,'Unavailable');assert.equal(elements['result-symbol'].href,'#icon-warning');
  assert.equal(elements.check.disabled,true);assert.equal(elements.recover.hidden,true);assert.equal(elements.next.hidden,false);
+});
+
+test('Connect remains visible on ready, confirmed, and rejected even after a capture, while hidden on uncertain or busy states',async()=>{
+ const bundle=await build({entryPoints:['src/popup.ts'],bundle:true,write:false,format:'iife',platform:'browser'});
+ const opId='12345678-1234-4234-8234-123456789abc';
+ for(const [status,expectedHidden,withOp] of [
+  ['ready',false,false],
+  ['confirmed',false,true],
+  ['rejected',false,true],
+  ['unknown',true,true],
+  ['partial',true,true],
+  ['needsDestination',true,true],
+  ['saving',true,true],
+  ['checking',true,false]
+ ]){
+  const elements=controls();
+  vm.runInNewContext(bundle.outputFiles[0].text,{
+   document:{querySelector:s=>s==='details'?elements.details:elements[s.slice(1)],querySelectorAll:()=>[elements.cancel,elements.check,elements.recover],createElement:()=>({})},
+   chrome:{runtime:{async sendMessage(){return {status,message:'State',destinations:status==='needsDestination'?[{id:'d',label:'D'}]:[],...(withOp?{lastOperationId:opId}:{})}}}},
+   setTimeout:()=>1,clearTimeout:()=>{}
+  });
+  for(let i=0;i<8;i++)await Promise.resolve();
+  assert.equal(elements.check.hidden,expectedHidden,`status=${status} withOp=${withOp}`);
+  const expectedDetailsOpen=status==='rejected' || status==='unknown' || status==='partial';
+  assert.equal(elements.details.open,expectedDetailsOpen,`details.open for ${status}`);
+ }
 });
