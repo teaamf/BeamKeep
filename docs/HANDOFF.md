@@ -83,7 +83,7 @@ BeamKeep.Host.exe (per session, origin allowlist)               ▲ reads
 | UI direction & capture readiness | 6-page WPF UI (`Home`, `Capture`, `Places`, `Rules`, `Browser`, `Help`; `selection → place → note`, startup corrupt banners, window-level D85 async/epoch fencing) + MV3 popup (7 states, auto-expanded `<details>`). Automated Semantic (`check-uia-names.ps1`: 90 configured / 71 empty), Outcome (`BeamKeep.E2E.UiaTests`, `check-visual-interface.cjs`, `smoke-browser-session.mjs`), and Rendered (`§U5` in `artifacts/ui-review-2026-12-01/` and [BeamKeep-Visual-Guide.html](../output/ui/BeamKeep-Visual-Guide.html); see [VISUAL_SIMPLIFICATION.md](design-review/VISUAL_SIMPLIFICATION.md)) checks pass; manual `Q2` (Narrator, real contrast theme, 100–200% DPI) remains `Open` |
 | Required evidence | The full regression suite passes unchanged (no test edited to pass), plus semantic-equivalence evidence for refactors of high-consequence code |
 | Independence | **Not available in first-party sessions.** High-consequence changes finish as READY_FOR_REQUIRED_REVIEW, not accepted |
-| Environment | Windows 11 Pro x64, pinned .NET SDK 10.0.401 in `.tools`, Node 24.16.0, bundled PowerShell 7.5.11 in `.tools\pwsh` (system `powershell.exe` is 5.1) |
+| Environment | Windows 11 Pro x64, SDK from `global.json` in `.tools`, Node 24.16.0, bundled PowerShell 7.5.11 in `.tools\pwsh` (system `powershell.exe` is 5.1) |
 | Resource limits, retry policy and stopping boundary | **Retry:** at most two retries of a transient failure, then three repair attempts per hypothesis, then replan (never auto-retry an uncertain capture). **Limits:** `50,000` live journal records (`OperationJournal.MaximumOperations`; `>= 80%` / `40,000` summary warning), `1 MiB` config cap, `512 KiB` / `64 KiB` native frames, `512 KiB` / `1,500`-entry diagnostic ring, `20`-step undo, `20`-min CI job timeout. **Stop/escalate:** on unknown/corrupt state, exhausted retries, oracle failures, or approval-gated actions (`CLAUDE.md`) |
 | Provisional-work bound | `1` unaccepted material increment per dependency chain (`WORKFLOW.md` §4); stacked uncommitted working tree closed via Stage 3 sliced local commits on `workflow-handoff-2026-10-06` |
 
@@ -177,7 +177,7 @@ Next ready work, in order:
 ## 10. Resume procedure
 
 1. Read this file, then the latest dated entry in [STATUS.md](STATUS.md) and the plan's results section.
-2. Check reality: `git status`, and confirm `.tools\dotnet\dotnet.exe --version` reports 10.0.401 and `node --version` reports v24.16.0.
+2. Check `git status`, compare `.tools\dotnet\dotnet.exe --version` with the pin in [global.json](../global.json), and confirm `node --version` reports v24.16.0.
 3. Fastest smoke: `.\build.ps1`, then `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\test.ps1` (or `.\test.ps1` under any PowerShell 7). Under Windows PowerShell 5.1 every application suite and the ledger/inventory checks run, and only the final PS 7 release smoke stops. See the latest dated entry in [STATUS.md](STATUS.md) for current verified check counts across Core, Windows, Extension, UIA E2E, PS 5.1 installer helpers, Native Host smoke, and Brave session checks. Restore with `-r win-x64 --locked-mode` only: a plain `dotnet build` rewrites the lock files and breaks `build.ps1`.
 4. Do not delete `%LOCALAPPDATA%\BeamKeep\operations-v1` or `append-operations`. They hold replay protection.
 5. Start new work only after the smoke run matches the recorded counts.

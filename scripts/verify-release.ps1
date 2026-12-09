@@ -15,7 +15,7 @@ $outputPath = Join-Path $workspace 'artifacts\production\release-gates.json'
 $reportWriteAllowed = !$NoReport
 $stages = @('alpha', 'private-beta', 'rc', 'production')
 $checks = [Collections.Generic.List[object]]::new()
-$runtimePolicy = [ordered]@{ sdkVersion = '10.0.401'; frameworkVersion = '10.0.12'; sdkRollForward = 'disable' }
+$runtimePolicy = [ordered]@{ sdkVersion = '10.0.405'; frameworkVersion = '10.0.16'; sdkRollForward = 'disable' }
 
 # This is an inspector, not a build, browser, installer, signing or publishing runner.
 # Qualification records are reviewed attestations with hashed proof, not test results
@@ -331,7 +331,7 @@ try {
         $expected = if ($product -ceq 'BeamKeep.App') { @('Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App') } else { @('Microsoft.NETCore.App') }
         Assert-ShippedFrameworks $runtimeConfigs[$product] $expected
     }
-    Add-Check 'shipped-runtime-policy' 'pass' 'shipped_framework_versions_verified' 'The app and host self-contained runtimeconfigs declare exactly the required .NET 10.0.12 frameworks, with the explicit SDK 10.0.401 pin and rollForward disabled.' @{ policy = $runtimePolicy; shippedFrameworks = $artifactFacts.shippedFrameworks }
+    Add-Check 'shipped-runtime-policy' 'pass' 'shipped_framework_versions_verified' "The app and host self-contained runtimeconfigs declare exactly the required .NET $($runtimePolicy.frameworkVersion) frameworks, with SDK $($runtimePolicy.sdkVersion) pinned and rollForward disabled." @{ policy = $runtimePolicy; shippedFrameworks = $artifactFacts.shippedFrameworks }
 } catch {
     $status = if ($_.Exception.Message -in @('verified_package_required', 'sdk_policy_unavailable', 'shipped_runtime_config_missing', 'self_contained_runtime_evidence_missing')) { 'unqualified' } else { 'failed' }
     Add-Check 'shipped-runtime-policy' $status $_.Exception.Message 'Shipped runtime versions must satisfy the explicit servicing policy; installing a newer SDK alone does not qualify the package.' @{ policy = $runtimePolicy; shippedFrameworks = $artifactFacts.shippedFrameworks }

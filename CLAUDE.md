@@ -9,7 +9,7 @@ Windows research capture: Chrome/Edge MV3 extension â†’ Native Messaging host â†
 ## Commands
 
 ```powershell
-.\bootstrap.ps1   # pinned .NET SDK 10.0.401 into .tools
+.\bootstrap.ps1   # pinned .NET SDK from global.json into .tools
 .\build.ps1       # host, WPF app, extension (npm ci + esbuild)
 .\test.ps1        # core, Windows integration, extension, ledger, error inventory, then release-promotion smoke
 ```

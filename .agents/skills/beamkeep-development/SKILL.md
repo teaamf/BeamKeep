@@ -11,11 +11,11 @@ Work from the repository root, preserving user scope and approvals.
 
 Read [CLAUDE.md](../../../CLAUDE.md), [Handoff](../../../docs/HANDOFF.md), [Engineering status](../../../docs/STATUS.md), and [Requirements ledger](../../../docs/REQUIREMENTS_LEDGER.md). Check `git status --short --branch` and history before acting; verify historical claims in `HANDOFF.md` against Git, installed tools, and the latest dated `STATUS.md` entry. Resolve paths from the current checkout, never a hard-coded machine path.
 
-Note for worktrees and `/swarm` (`share`/`branch` clones): `.tools/`, `.cache/`, `artifacts/`, and `extension/node_modules/` are gitignored and absent in fresh clones. `.\bootstrap.ps1` installs only `.tools\dotnet\` (SDK `10.0.401`) and `.\build.ps1` populates `extension\node_modules\`; neither installs `.tools\pwsh\`, `.tools\nsis\`, or `.tools\chrome\` (use system `pwsh` 7.5+ or copy `.tools\pwsh\` from the main checkout; `build.ps1` and application suites in `test.ps1` also run on Windows PowerShell 5.1).
+Note for worktrees and `/swarm` (`share`/`branch` clones): `.tools/`, `.cache/`, `artifacts/`, and `extension/node_modules/` are gitignored and absent in fresh clones. `.\bootstrap.ps1` installs only `.tools\dotnet\` (SDK pinned in `global.json`) and `.\build.ps1` populates `extension\node_modules\`; neither installs `.tools\pwsh\`, `.tools\nsis\`, or `.tools\chrome\` (use system `pwsh` 7.5+ or copy `.tools\pwsh\` from the main checkout; `build.ps1` and application suites in `test.ps1` also run on Windows PowerShell 5.1).
 
 ## Toolchain and verification
 
-Use the pinned SDK in [global.json](../../../global.json) (`10.0.401`) via `.tools/dotnet/dotnet.exe`, PowerShell 7 via `.tools/pwsh/pwsh.exe`, and `Node.js v24.16.0` (required by `package.ps1`). Report actual tool versions when material.
+Use the pinned SDK in [global.json](../../../global.json) via `.tools/dotnet/dotnet.exe`, PowerShell 7 via `.tools/pwsh/pwsh.exe`, and `Node.js v24.16.0` (required by `package.ps1`). Report actual tool versions when material.
 
 ```powershell
 & .\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\build.ps1

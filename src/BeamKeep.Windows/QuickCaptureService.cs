@@ -18,11 +18,16 @@ public static class QuickCaptureService
         if (request.OperationId == Guid.Empty) return new(Rejected, ErrorCodes.InvalidCapture, null, null);
         if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > Limits.MaxCaptureTextChars || request.Text.Contains('\0'))
             return new(Rejected, ErrorCodes.InvalidText, null, null);
-        if (StrictUtf8.GetByteCount(request.Text) > Limits.MaxSelectionUtf8Bytes)
+        int textBytes;
+        try { textBytes = StrictUtf8.GetByteCount(request.Text); }
+        catch (EncoderFallbackException) { return new(Rejected, ErrorCodes.InvalidText, null, null); }
+        if (textBytes > Limits.MaxSelectionUtf8Bytes)
             return new(Rejected, ErrorCodes.SelectionTooLarge, null, null);
         string title = (request.Title ?? "").Trim();
         if (title.Length > Limits.MaxTitleChars || title.Contains('\0'))
             return new(Rejected, ErrorCodes.InvalidTitle, null, null);
+        try { StrictUtf8.GetByteCount(title); }
+        catch (EncoderFallbackException) { return new(Rejected, ErrorCodes.InvalidTitle, null, null); }
         if (request.CapturedAt == default)
             return new(Rejected, ErrorCodes.InvalidTimestamp, null, null);
 
@@ -35,12 +40,13 @@ public static class QuickCaptureService
         if (configuration.Routing.Destinations.Count == 0)
             return new(Rejected, ErrorCodes.SetupRequired, null, null);
 
+        string? destinationId = string.IsNullOrWhiteSpace(request.DestinationId) ? null : request.DestinationId;
         if (!string.IsNullOrWhiteSpace(request.PageUrl))
         {
             if (!UrlNormalizer.TryNormalize(request.PageUrl.Trim(), out var normalized))
                 return new(Rejected, ErrorCodes.InvalidPageUrl, null, null);
             var webCapture = new CapturePayload(request.OperationId, request.Text, normalized!.AbsoluteUri, null, title, request.CapturedAt);
-            var route = RoutingEngine.Resolve(webCapture, configuration.Routing, request.DestinationId);
+            var route = RoutingEngine.Resolve(webCapture, configuration.Routing, destinationId);
             if (route.Status == RoutingStatus.NeedsDestination)
                 return new(NeedsDestination, ErrorCodes.NoRoute, null, null);
             if (route.Status != RoutingStatus.Resolved || route.Destination is null)
@@ -57,9 +63,9 @@ public static class QuickCaptureService
         }
 
         DestinationProfile? target;
-        if (!string.IsNullOrWhiteSpace(request.DestinationId))
+        if (destinationId is not null)
         {
-            target = configuration.Routing.Destinations.SingleOrDefault(d => d.Id == request.DestinationId);
+            target = configuration.Routing.Destinations.SingleOrDefault(d => d.Id == destinationId);
             if (target is null) return new(Rejected, ErrorCodes.UnknownDestination, null, null);
         }
         else if (configuration.Routing.DefaultDestinationId is { } defaultId)

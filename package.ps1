@@ -42,6 +42,29 @@ $extensionId = (Get-Content (Join-Path $PSScriptRoot 'extension\DEV_EXTENSION_ID
 if ($extensionId -notmatch '^[a-p]{32}$') { throw 'Invalid extension identity.' }
 ConvertTo-Json -InputObject @("chrome-extension://$extensionId/") | Set-Content (Join-Path $output 'allowed-origins.json') -Encoding utf8NoBOM
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination $output
+
+$noticeDirectory = Join-Path $output 'Licenses'
+New-Item -ItemType Directory -Path $noticeDirectory -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs\THIRD_PARTY_NOTICES.md') -Destination $noticeDirectory
+$appRuntime = Get-Content -LiteralPath (Join-Path $output 'BeamKeep.App.runtimeconfig.json') -Raw | ConvertFrom-Json
+$runtimeNotices = @{
+    'Microsoft.NETCore.App' = @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')
+    'Microsoft.WindowsDesktop.App' = @('LICENSE')
+}
+foreach ($framework in $runtimeNotices.Keys) {
+    $runtimeVersion = ($appRuntime.runtimeOptions.includedFrameworks | Where-Object name -CEQ $framework).version
+    if ($runtimeVersion -isnot [string] -or $runtimeVersion -cnotmatch '^\d+\.\d+\.\d+$') {
+        throw "Cannot identify the shipped runtime pack for $framework."
+    }
+    $runtimePack = Join-Path $env:NUGET_PACKAGES "$($framework.ToLowerInvariant()).runtime.win-x64\$runtimeVersion"
+    foreach ($notice in $runtimeNotices[$framework]) {
+        Copy-Item -LiteralPath (Join-Path $runtimePack $notice) -Destination (Join-Path $noticeDirectory "$framework-$notice")
+    }
+}
+
+& (Join-Path $PSScriptRoot 'scripts\get-nsis.ps1')
+$nsisTools = Join-Path $PSScriptRoot '.tools\nsis\packages\nsis-tool\3.12.0\tools'
+Copy-Item -LiteralPath (Join-Path $nsisTools 'COPYING') -Destination (Join-Path $noticeDirectory 'NSIS-COPYING.txt')
 $validationManifest = Join-Path $output 'com.beamkeep.host.json'
 $null = & (Join-Path $PSScriptRoot 'scripts\write-native-host-manifest.ps1') -InstallDirectory $output -ExtensionId $extensionId -ManifestPath $validationManifest
 Remove-Item -LiteralPath $validationManifest -Force
@@ -119,8 +142,7 @@ foreach ($directory in @(Get-ChildItem -LiteralPath $output -Directory -Recurse 
 }
 $uninstallLines += '!macroend'
 [IO.File]::WriteAllText($uninstallInclude, [string]::Join([Environment]::NewLine, $uninstallLines) + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
-& (Join-Path $PSScriptRoot 'scripts\get-nsis.ps1')
-$compiler = Join-Path $PSScriptRoot '.tools\nsis\packages\nsis-tool\3.12.0\tools\Bin\makensis.exe'
+$compiler = Join-Path $nsisTools 'Bin\makensis.exe'
 & $compiler "/DPRODUCT_PACKAGE=$output" "/DSOURCE_ROOT=$PSScriptRoot" "/DOUTPUT_FILE=$releaseStage" "/DUNINSTALL_FILES=$uninstallInclude" "/DUNINSTALL_FILE_LIST=$uninstallFileList" "/DINSTALL_DIRECTORY_LIST=$installDirectoryList" (Join-Path $PSScriptRoot 'installer\BeamKeep.nsi')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $releaseStage)) { throw 'Installer compilation failed.' }
 

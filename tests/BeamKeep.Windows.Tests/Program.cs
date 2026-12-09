@@ -1416,6 +1416,14 @@ ContractChecks.Run(Check, testRoot);
     // 3. QuickCaptureService without URL uses local desktop provenance and enforces replay protection.
     var qcOp1 = Guid.NewGuid();
     var qcCapturedAt = DateTimeOffset.Parse("2026-11-26T12:00:00Z");
+    var qcInvalidText = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "\uD800", null, null, null, qcCapturedAt));
+    var qcInvalidTitle = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Text", "\uDC00", "https://quick.example/post", null, qcCapturedAt));
+    Check(qcInvalidText is { Status: "rejected", ErrorCode: "INVALID_TEXT" } &&
+        qcInvalidTitle is { Status: "rejected", ErrorCode: "INVALID_TITLE" } &&
+        !Directory.Exists(Path.Combine(p2State, "operations-v1")) &&
+        Directory.GetFiles(p2Vault, "*.md", SearchOption.AllDirectories).SequenceEqual([p2ExistingPath]) &&
+        File.ReadAllText(p2ExistingPath) == "# Log\n",
+        "QuickCaptureService rejects malformed Unicode before reserving or writing");
     var qcRes1 = QuickCaptureService.Deliver(p2Store, new(qcOp1, "Quick desktop note", "Desktop Title", null, null, qcCapturedAt));
     var qcNote1 = Path.Combine(p2Vault, "NewNotes", $"capture-{qcOp1:N}.md");
     var qcNoteBytes = File.Exists(qcNote1) ? File.ReadAllBytes(qcNote1) : [];
@@ -1439,6 +1447,13 @@ ContractChecks.Run(Check, testRoot);
     Check(qcInvalidUrl is { Status: "rejected", ErrorCode: "INVALID_PAGE_URL" }, "QuickCaptureService keeps web URL validation strict");
     var qcRoutedUrl = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Routed quick capture", "Web Note", "https://quick.example/post", null, DateTimeOffset.Parse("2026-11-26T12:00:00Z")));
     Check(qcRoutedUrl.Status == "confirmed" && qcRoutedUrl.DestinationLabel == "By Page", "QuickCaptureService routes URL captures through website rules");
+    var qcRoutedBlank = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Route a blank place", null, "https://quick.example/post", "", qcCapturedAt));
+    var qcDefaultBlank = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Use the default place", null, "https://unmatched.example/post", " ", qcCapturedAt));
+    var qcExplicitUnknown = QuickCaptureService.Deliver(p2Store, new(Guid.NewGuid(), "Unknown place", null, "https://quick.example/post", "p2-missing", qcCapturedAt));
+    Check(qcRoutedBlank is { Status: "confirmed", DestinationLabel: "By Page" } &&
+        qcDefaultBlank is { Status: "confirmed", DestinationLabel: "New Notes" } &&
+        qcExplicitUnknown is { Status: "rejected", ErrorCode: "UNKNOWN_DESTINATION" },
+        "QuickCaptureService uses automatic URL routing for a blank place and rejects an unknown explicit place");
 
     // 5. Removable test capture + SafeVault.DeleteTestNote safety guards.
     var (testRes, testFile) = QuickCaptureService.DeliverTestCapture(p2Store, p2Config.Routing.Destinations[0], p2LocCreate, p2Config.Routing.Revision);

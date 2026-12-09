@@ -1,7 +1,7 @@
 param([switch]$Force)
 $ErrorActionPreference = 'Stop'
-$sdkVersion = '10.0.401'
-$sdkHash = '24b670ad3d923bfcf47df6c3b034152398b42f6dbc388e10d783aee1cfb5e5817d399fc0ae2a12cfa822a55e61d34830ccb15c50ef6efee437ab874bb7c79430'
+$sdkVersion = '10.0.405'
+$sdkHash = '0f6f74b00a3a610520f722ae54ef00fdd5039df797eae23f42ed705a0d7d156759ca4aedbf888f5039d60d75e9a547e330e03e3f73a567a06c519fb09237c282'
 $sdkRoot = Join-Path $PSScriptRoot '.tools\dotnet'
 $sdkZip = Join-Path $PSScriptRoot ".tools\dotnet-sdk-$sdkVersion-win-x64.zip"
 if ($PSVersionTable.PSVersion.Major -lt 7 -and !(Get-Command pwsh -ErrorAction SilentlyContinue)) {

@@ -2,7 +2,7 @@
 
 ## Current pinned toolchain facts
 
-The repository pins .NET SDK 10.0.401 with rollForward disabled; C# projects target net10.0 or net10.0-windows; warnings are errors and deterministic build is enabled. Extension uses Node 24.16.0, npm lock, TypeScript 5.7.3, esbuild 0.25.0, @types/chrome 0.0.287, and Node's built-in test runner. Installer tool pins NSIS 3.12.0. These are present state, not proof that each patch will remain supported forever.
+The repository pins .NET SDK 10.0.405 with rollForward disabled and verifies the self-contained runtime at .NET 10.0.16. C# projects target net10.0 or net10.0-windows with warnings treated as errors and deterministic builds enabled. The extension uses Node 24.16.0, npm lock, TypeScript 5.7.3, esbuild 0.25.0, @types/chrome 0.0.287 and Node's built-in test runner. Packaging pins NSIS 3.12.0. [Microsoft December 2026 servicing notes](https://devblogs.microsoft.com/dotnet/dotnet-and-dotnet-framework-december-2026-servicing-updates/)
 
 ## Recommended production tools
 
