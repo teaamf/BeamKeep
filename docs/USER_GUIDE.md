@@ -66,7 +66,7 @@ In the browser, click the BeamKeep icon → **Connect**. Expected: **Connected**
 
 ## 7. Capture
 
-- Select text on a normal HTTP/HTTPS page, right-click → **Save selection with BeamKeep**, or press **Ctrl+Shift+Y** (change it in the browser's shortcut settings if it conflicts).
+- Select text on an HTTP or HTTPS page and right-click → **Save selection with BeamKeep**, or press the capture shortcut shown in the popup. The suggested shortcut is **Ctrl+Shift+Y**. Use the browser’s extension shortcuts to assign or change it.
 - For text inside an embedded frame, use the right-click menu.
 - Limits: up to 100,000 characters and 256 KiB of text per selection; `http`/`https` pages only.
 

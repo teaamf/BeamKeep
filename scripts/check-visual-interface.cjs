@@ -29,8 +29,8 @@ const server = http.createServer((req, res) => {
   const fixtures = [
     {
       name: 'ready',
-      fixture: { status: 'ready', message: 'Select text, then use the context menu or Ctrl+Shift+Y.', destinations: [] },
-      expectedStatus: 'Select text, then use the context menu or Ctrl+Shift+Y.',
+      fixture: { status: 'ready', message: 'Select text, then use the context menu or your assigned capture shortcut.', destinations: [] },
+      expectedStatus: 'Select text, then use the context menu or your assigned capture shortcut.',
       detailsOpen: false,
       checkVisible: true,
       checkDisabled: false
@@ -100,7 +100,12 @@ const server = http.createServer((req, res) => {
         if (rejectMessage) {
           await page.addInitScript(() => { window.chrome = { runtime: { sendMessage: async () => { throw new Error('Extension unavailable'); } } }; });
         } else {
-          await page.addInitScript(state => { window.chrome = { runtime: { sendMessage: async () => state } }; }, fixture);
+          await page.addInitScript(state => {
+            window.chrome = {
+              runtime: { sendMessage: async () => state },
+              commands: { getAll: async () => [{ name: 'capture-selection', shortcut: 'Ctrl+Shift+Y' }] }
+            };
+          }, fixture);
         }
         await page.goto('http://127.0.0.1:' + server.address().port + '/popup.html');
         await page.waitForFunction(() => document.querySelector('#status').textContent.length > 0);
@@ -139,9 +144,36 @@ const server = http.createServer((req, res) => {
       await page.goto('http://127.0.0.1:' + server.address().port + '/popup.html');
       await page.locator('.destination').waitFor();
       assert.equal(await page.evaluate(() => document.body.scrollWidth === document.body.clientWidth), true, '200-character destination overflows');
+      const keyboardPage = await context.newPage();
+      await keyboardPage.addInitScript(() => {
+        window.stateRequests = 0;
+        window.chrome = {
+          commands: { getAll: async () => [{ name: 'capture-selection', shortcut: 'Alt+Shift+U' }] },
+          runtime: { sendMessage: async () => {
+            window.stateRequests++;
+            return window.expireChoice
+              ? { status: 'rejected', message: 'Expired', destinations: [] }
+              : { status: 'needsDestination', message: 'Choose', destinations: [{ id: 'notes', label: 'Notes' }] };
+          } }
+        };
+      });
+      await keyboardPage.goto('http://127.0.0.1:' + server.address().port + '/popup.html');
+      const choice = keyboardPage.getByRole('button', { name: 'Notes', exact: true });
+      await choice.waitFor();
+      await keyboardPage.locator('#shortcut-keys').waitFor();
+      assert.equal(await keyboardPage.locator('#shortcut-keys').textContent(), 'Alt+Shift+U');
+      await keyboardPage.keyboard.press('Tab');
+      assert.equal(await choice.evaluate(el => document.activeElement === el), true, 'first Tab should reach the destination');
+      const stateRequests = await keyboardPage.evaluate(() => window.stateRequests);
+      await keyboardPage.waitForFunction(count => window.stateRequests > count, stateRequests);
+      assert.equal(await choice.evaluate(el => document.activeElement === el), true, 'unchanged polling should preserve destination focus');
+      await keyboardPage.evaluate(() => { window.expireChoice = true; });
+      await keyboardPage.waitForFunction(() => document.activeElement.id === 'result-title');
+      await keyboardPage.keyboard.press('Tab');
+      assert.equal(await keyboardPage.locator('summary').evaluate(el => document.activeElement === el), true, 'Tab should reach the explanation after expiration');
       await context.close();
     }
-    fs.writeFileSync(path.join(out, 'popup-visual-checks.json'), JSON.stringify({ browser: browser.version(), browserKind: 'Chrome for Testing', nativeDelivery: false, stableQualification: false, results, longNamesFit: true }, null, 2));
+    fs.writeFileSync(path.join(out, 'popup-visual-checks.json'), JSON.stringify({ browser: browser.version(), browserKind: 'Chrome for Testing', nativeDelivery: false, stableQualification: false, results, longNamesFit: true, keyboardFocusAfterExpiry: true, reassignedShortcutDisplayed: true }, null, 2));
     console.log(`PASS ${results.length} rendered popup fixtures, normal/forced colors, full recovery details, #check visibility, 44px targets and long-name layout. Synthetic UI evidence only.`);
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });

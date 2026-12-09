@@ -10,9 +10,27 @@ const cancel=document.querySelector<HTMLButtonElement>('#cancel')!;
 const check=document.querySelector<HTMLButtonElement>('#check')!;
 const recover=document.querySelector<HTMLButtonElement>('#recover')!;
 const details=document.querySelector<HTMLDetailsElement>('details');
+const shortcut=document.querySelector<HTMLParagraphElement>('#shortcut')!;
+const shortcutKeys=document.querySelector<HTMLElement>('#shortcut-keys')!;
+const shortcutUnassigned=document.querySelector<HTMLElement>('#shortcut-unassigned')!;
 let refreshTimer:ReturnType<typeof setTimeout>|undefined;
 let displayedChoices='';
+
+async function showCaptureShortcut(){
+ // Keep the context-menu instructions available if the browser cannot report shortcuts.
+ try {
+  const commands=await chrome.commands.getAll();
+  const binding=commands.find(command=>command.name==='capture-selection')?.shortcut;
+  shortcutKeys.textContent=binding ?? '';
+  shortcutKeys.hidden=!binding;
+  shortcutUnassigned.hidden=!!binding;
+  shortcut.hidden=false;
+ }catch{}
+}
+
 async function update(message:{type:string;id?:string}){
+ const focused=document.activeElement;
+ const focusedButton=focused?.tagName==='BUTTON' ? focused as HTMLButtonElement : null;
  if(refreshTimer!==undefined)clearTimeout(refreshTimer);
  refreshTimer=undefined;
  if(message.type!=='state')for(const button of document.querySelectorAll('button'))button.disabled=true;
@@ -42,8 +60,13 @@ async function update(message:{type:string;id?:string}){
   if(saving || state.status==='needsDestination')refreshTimer=setTimeout(()=>void update({type:'state'}),saving?250:500);
  }catch{unavailable=true;choices.replaceChildren();displayedChoices='';cancel.hidden=true;recover.hidden=true;title.textContent='Unavailable';next.textContent='Reopen this popup.';next.hidden=false;symbol.setAttribute('href','#icon-warning');result.dataset.state='unknown';status.textContent='Extension unavailable. Reopen this popup.';if(details)details.open=true;}
  for(const button of document.querySelectorAll('button'))button.disabled=saving || unavailable;
+ // A disappearing action must leave keyboard users at the result, with Tab moving
+ // onward from there. Keep any focus the user moved elsewhere while awaiting a reply.
+ if(focusedButton && (!focusedButton.isConnected || focusedButton.hidden || focusedButton.disabled) &&
+    (document.activeElement===focusedButton || document.activeElement===document.body))title.focus();
 }
 cancel.onclick=()=>void update({type:'cancel'});
 check.onclick=()=>void update({type:'handshake'});
 recover.onclick=()=>void update({type:'status'});
 void update({type:'state'});
+void showCaptureShortcut();

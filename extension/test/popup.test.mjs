@@ -3,8 +3,33 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {build} from 'esbuild';
 function controls(overrides={}) {
- return Object.fromEntries(['status','choices','cancel','check','recover','result-title','next','result-symbol','result','details'].map(id=>[id,{disabled:false,hidden:false,open:false,textContent:'',dataset:{},setAttribute(name,value){this[name]=value},replaceChildren(){},append(){},...overrides}]));
+ return Object.fromEntries(['status','choices','cancel','check','recover','result-title','next','result-symbol','result','details','shortcut','shortcut-keys','shortcut-unassigned'].map(id=>[id,{disabled:false,hidden:false,open:false,textContent:'',dataset:{},setAttribute(name,value){this[name]=value},replaceChildren(){},append(){},...overrides}]));
 }
+
+test('popup reports the active capture shortcut or its unassigned state',async()=>{
+ const bundle=await build({entryPoints:['src/popup.ts'],bundle:true,write:false,format:'iife',platform:'browser'});
+ for(const binding of ['Ctrl+Shift+Y','Alt+Shift+U','',null]){
+  const elements=controls();
+  elements.shortcut.hidden=true;
+  vm.runInNewContext(bundle.outputFiles[0].text,{
+   document:{querySelector:s=>elements[s.slice(1)],querySelectorAll:()=>[]},
+   chrome:{
+    runtime:{async sendMessage(){return {status:'ready',message:'Open a page',destinations:[]}}},
+    commands:{async getAll(){
+     if(binding===null)throw Error('Unavailable');
+     return [{name:'other',shortcut:'Alt+Z'},{name:'capture-selection',shortcut:binding}];
+    }}
+   }
+  });
+  for(let i=0;i<5;i++)await Promise.resolve();
+  assert.equal(elements.shortcut.hidden,binding===null);
+  if(binding!==null){
+   assert.equal(elements['shortcut-keys'].textContent,binding);
+   assert.equal(elements['shortcut-keys'].hidden,!binding);
+   assert.equal(elements['shortcut-unassigned'].hidden,!!binding);
+  }
+ }
+});
 test('popup follows an in-flight save with status-only requests',async()=>{
  const bundle=await build({entryPoints:['src/popup.ts'],bundle:true,write:false,format:'iife',platform:'browser'});
  const elements=controls();

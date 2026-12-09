@@ -17,7 +17,7 @@ let choices:Destination[]=[];
 let busy=false;
 let storageReady=true;
 let persistence:Promise<void>=Promise.resolve();
-let state:State={status:'ready',message:'Select text, then use the context menu or Ctrl+Shift+Y. Pending selections are cleared when the browser restarts.',destinations:[]};
+let state:State={status:'ready',message:'Select text, then use the context menu or your assigned capture shortcut. Pending selections are cleared when the browser restarts.',destinations:[]};
 
 function clearPending(){
  if(pendingTimer!==undefined)clearTimeout(pendingTimer);
