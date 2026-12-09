@@ -14,3 +14,5 @@ BeamKeep uses a Windows companion and a browser extension. This walkthrough is f
 | 2:18 · Recover and continue | For **Check your note** or **Partial save**, inspect the note and use **Check last save** to look up evidence. Use **New note** for clippings, **By page** for a managed note per article, **One note** for a running log, or Windows **Capture** for typed or pasted text. Both append modes are experimental. |
 
 Full steps and compatibility details are available in the [User Guide](USER_GUIDE.md). The browser controls are documented by [Chrome for Developers](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked) and [Microsoft Edge Developer documentation](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading).
+
+If you use Brave, open `brave://extensions` for the **Developer mode** and **Load unpacked** step. Brave uses the Chrome-compatible host registration. The live Brave check verified both capture gestures and the local receipt through the packaged host.

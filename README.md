@@ -46,7 +46,7 @@ Bootstrap downloads the pinned .NET SDK from `global.json` into `.tools`. Build 
 6. On an ordinary HTTP/HTTPS webpage, select a short test passage and choose **Save selection with BeamKeep** from the right-click menu. The default browser command is Ctrl+Shift+Y; browser shortcut conflicts may require changing its assignment. For text inside an embedded frame, use the selection context menu.
 7. Verify the new or appended Markdown content in the authorized folder. Existing-note destinations append to the chosen note regardless of source, preserving its text; you can edit that note between captures. Append-per-source still requires its BeamKeep-managed content to stay unchanged. A confirmed receipt means a verified local file write. It does not confirm Obsidian Sync or OneDrive upload.
 
-The synthetic Chrome for Testing recording demonstrated real local note creation and append. Chrome/Edge stable qualification and Obsidian/sync compatibility remain unverified. Use synthetic test content and a dedicated test vault while validating this developer build.
+The installed Brave check verified both capture gestures, the chooser, a new Markdown note and the local receipt. Stable Chrome/Edge qualification and Obsidian Sync compatibility remain open. Use synthetic test content and a dedicated test vault while evaluating this developer build.
 
 ## Settings and the illustrated guide
 

@@ -27,7 +27,7 @@ Choose one path.
 3. The extension ID is fixed: `iciolpmonfkjkfafodibpelfhcjfphdg`. No ID editing is needed.
 4. Pin **BeamKeep** from the puzzle-piece menu.
 
-Brave note: the setup scripts register the native host for Chrome and Edge only, but Brave uses the Chrome registration. On 2026-11-17 in a throwaway Brave 149 profile, **Connect** showed **Connected** and a seeded popup capture verified a **New note** save + **Check last save** end to end; live right-click selection capture in Brave and Edge remain unverified.
+Brave uses the Chrome-compatible native-host registration created by BeamKeep setup. With Brave installed, open `brave://extensions` in step 1 and follow the same steps. In a disposable Brave 149 profile on 9 December 2026, both the real right-click command and `Ctrl+Shift+Y` captured selected text through the packaged host into new local Markdown notes. **Check last save** verified both writes.
 
 ## 3. First run of the settings app
 
@@ -121,6 +121,6 @@ Works after the browser's worker restarts within the same browser session; a bro
 - After a source update: close the settings app (and any active native host/browser session if updating packaged binaries), run `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\build.ps1` and `.\.tools\pwsh\pwsh.exe -NoLogo -NoProfile -File .\package.ps1` (if using `register-dev-host.ps1` or `BeamKeep-Setup.exe`, `build.ps1` alone does not update the packaged `BeamKeep.Host.exe` and `BeamKeep.App.exe`; re-run `artifacts\release\BeamKeep-Setup.exe` too when using the installer), then reload the unpacked extension on the browser's extensions page.
 - Remove: delete the extension in the browser; then run **Uninstall BeamKeep** (installer path) or `.\register-dev-host.ps1 -Unregister` (developer path). Settings and all notes are kept.
 
-## Verified so far (2026-11-27)
+## Verified so far (2026-12-09)
 
-Automated workspace checks cover Core domain, Windows integration, Extension VM/bundle, UIA name/behavioral E2E across all 6 settings pages (including Quick capture, Browser readiness, removable test capture, focus preservation, and corrupt-config recovery), Native Host stdio E2E, PS 5.1 installer preflight helpers, and Brave 149 Playwright loopback/session checks. Earlier (2026-11-17) manual browser checks verified Stable Chrome native connection and a Brave **New note** end-to-end save (via popup place choice from a seeded capture) + **Check last save**. Not yet verified: Edge, append modes from a live browser, Brave/Chrome/Edge live right-click menu capture, Narrator/DPI/contrast manual accessibility audit, and Obsidian Sync/OneDrive.
+Automated workspace checks cover Core, Windows integration, the extension bundle, UI Automation across all six settings pages, native-host process I/O and installer preflight helpers. The 9 December 2026 live Brave 149 check covered both capture gestures, the destination chooser, **New note** and **Check last save**. Stable Chrome and Edge capture on this candidate, live browser append modes, Narrator/DPI/contrast and Obsidian Sync/OneDrive remain unverified.
