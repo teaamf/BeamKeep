@@ -22,10 +22,14 @@ async function update(message:{type:string;id?:string}){
   const state=await chrome.runtime.sendMessage(message);
   saving=state.status==='saving' || state.status==='checking';
   const view=present(state);
-  title.textContent=view.title;next.textContent=view.next;next.hidden=!view.next;
-  symbol.setAttribute('href','#icon-'+view.icon);result.dataset.state=state.status;
+  if(title.textContent!==view.title)title.textContent=view.title;
+  if(next.textContent!==view.next)next.textContent=view.next;
+  next.hidden=!view.next;
+  symbol.setAttribute('href','#icon-'+view.icon);
+  if(details && result.dataset.state!==state.status)
+   details.open=state.status==='rejected' || state.status==='unknown' || state.status==='partial';
+  result.dataset.state=state.status;
   if(status.textContent!==state.message)status.textContent=state.message;
-  if(details)details.open=state.status==='rejected' || state.status==='unknown' || state.status==='partial';
   const signature=JSON.stringify(state.destinations);
   if(signature!==displayedChoices){
    displayedChoices=signature;choices.replaceChildren();

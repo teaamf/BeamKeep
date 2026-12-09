@@ -6,7 +6,7 @@ The desktop app has six pages (**Home**, **Capture**, **Places**, **Rules**, **B
 
 Earlier milestones established the 3 October authenticated journal/recovery hardening ([independent browser audit](docs/production/BROWSER_AUDIT.md), [boundary audit](docs/production/BOUNDARY_AUDIT.md)) and the 5 October selection → place → note diagram ([private beta qualification milestone](docs/production/PRIVATE_BETA_CANDIDATE.md)). This is still an unsigned, unqualified local build.
 
-**New here?** The [user guide](docs/USER_GUIDE.md) walks from installation through every everyday use case, save result and recovery step, using the exact labels in the app and extension.
+**New here?** The [user guide](docs/USER_GUIDE.md) walks from installation through everyday use cases, save results and recovery. The [Chromium walkthrough](docs/INSTALLATION_WALKTHROUGH.md) covers loading the unpacked extension, connecting the companion and verifying a note.
 
 ## Build and check
 

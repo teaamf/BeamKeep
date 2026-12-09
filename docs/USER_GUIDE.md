@@ -75,7 +75,7 @@ The popup shows the result:
 | Popup title | Meaning | What to do |
 |---|---|---|
 | **Saved locally** | The note write was flushed, read back and recorded. Sync (Obsidian Sync, OneDrive) is not checked. | Nothing. |
-| **Where to?** | No rule or default matched. | Click a place within two minutes, or **Cancel**. An expired choice needs a new selection. |
+| **Where to?** | No rule or default matched. The time limit appears above the place buttons. | Click a place within two minutes, or **Cancel**. An expired choice needs a new selection. |
 | **Not saved** | Refused before writing (for example no place configured, note busy, note too large, folder replaced). | **Details** expands automatically with the exact fix; resolve and select again. |
 | **Partial save** | Writing started but did not finish. | **Details** expands automatically; open the note before capturing again. |
 | **Check your note** | Outcome unknown (connection lost, timeout, interrupted). BeamKeep never retries. | **Details** expands automatically; use **Check last save**, or open the note before capturing again. |

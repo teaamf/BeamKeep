@@ -28,13 +28,18 @@ test('open chooser follows expiry without replacing focused destination buttons'
  const elements=controls({replaceChildren(){replacements++;buttons.length=0},append(button){buttons.push(button)}});
  const messages=[],timers=[];let calls=0;
  vm.runInNewContext(bundle.outputFiles[0].text,{
-  document:{querySelector:s=>elements[s.slice(1)],querySelectorAll:()=>[elements.cancel,elements.check,...buttons],createElement:()=>({disabled:false})},
-  chrome:{runtime:{async sendMessage(message){messages.push(message);return ++calls<3?{status:'needsDestination',message:'Choose',destinations:[{id:'inbox',label:'Inbox'}]}:{status:'rejected',message:'Expired',destinations:[]}}}},
+  document:{querySelector:s=>s==='details'?elements.details:elements[s.slice(1)],querySelectorAll:()=>[elements.cancel,elements.check,...buttons],createElement:()=>({disabled:false})},
+  chrome:{runtime:{async sendMessage(message){messages.push(message);return ++calls<3?{status:'needsDestination',message:'Choose a configured destination within two minutes.',destinations:[{id:'inbox',label:'Inbox'}]}:{status:'rejected',message:'Expired',destinations:[]}}}},
   setTimeout:fn=>{timers.push(fn);return timers.length},clearTimeout:()=>{}
  });
  const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve()};await flush();
  assert.equal(elements.cancel.hidden,false);const originalButton=buttons[0];assert.equal(timers.length,1);
+ assert.equal(elements.next.hidden,false);
+ assert.match(elements.next.textContent,/within two minutes/);
+ assert.equal(elements.details.open,false);
+ elements.details.open=true;
  timers.shift()();await flush();assert.equal(buttons[0],originalButton);assert.equal(replacements,1);
+ assert.equal(elements.details.open,true);
  timers.shift()();await flush();assert.equal(elements.status.textContent,'Expired');assert.equal(buttons.length,0);
  assert.equal(elements.cancel.hidden,true);assert.equal(timers.length,0);assert.deepEqual(messages.map(m=>m.type),['state','state','state']);
 });

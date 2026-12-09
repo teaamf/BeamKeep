@@ -41,7 +41,8 @@ const server = http.createServer((req, res) => {
       expectedStatus: 'Choose a destination. This choice expires after two minutes.',
       detailsOpen: false,
       checkVisible: false,
-      checkDisabled: false
+      checkDisabled: false,
+      nextPattern: /expires after two minutes/
     },
     {
       name: 'confirmed',
