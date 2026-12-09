@@ -83,6 +83,20 @@ try {
         if ($code -ne 12) { throw "Expected exit 12 for locked file, got $code" }
         Write-Output 'PASS PS 5.1 check-uninstall-ready returns 12 for locked file'
     } finally { $lock.Dispose() }
+
+    $backupScript = Join-Path $PSScriptRoot 'manage-upgrade-backup.ps1'
+    $backupDir = Join-Path $cleanDir '.BeamKeepUpgradeBackup'
+    $sameName = Join-Path $cleanDir 'mscordaccore_amd64_amd64_10.0.1226.42308.dll'
+    $userData = 'Unrelated content with the retired runtime filename.'
+    [IO.File]::WriteAllText($sameName, $userData)
+    foreach ($operation in @('Prepare','Commit')) {
+        $code = Invoke-Ps51 $backupScript @('-Operation', $operation, '-InstallDirectory', $cleanDir, '-FileListPath', $fileList, '-BackupDirectory', $backupDir)
+        if ($code -ne 0) { throw "Expected upgrade backup $operation to return 0, got $code" }
+    }
+    if ([IO.File]::ReadAllText($sameName) -cne $userData -or (Test-Path -LiteralPath $backupDir)) {
+        throw 'Upgrade cleanup changed an unrelated file sharing the retired filename or left the backup behind.'
+    }
+    Write-Output 'PASS PS 5.1 upgrade cleanup preserves a modified file with the retired runtime filename'
 } finally {
     if (Test-Path -LiteralPath $work) {
         # Remove junctions cleanly before recursive delete

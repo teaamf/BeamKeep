@@ -10,6 +10,19 @@ function Get-ExistingItem([string]$Path) {
     return Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
 }
 
+function Get-RegularFileSha256([string]$Path) {
+    $item = Get-ExistingItem $Path
+    if (!$item -or ($item.Attributes -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint))) {
+        return $null
+    }
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::Open($Path, 'Open', 'Read', 'None')
+        try { return [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '') }
+        finally { $stream.Dispose() }
+    } finally { $sha256.Dispose() }
+}
+
 function Get-SafeTarget([string]$Relative) {
     if ([string]::IsNullOrWhiteSpace($Relative) -or [IO.Path]::IsPathRooted($Relative) -or $Relative.Contains(':')) { throw 'Invalid package path.' }
     $parts = $Relative -split '[\\/]'
@@ -141,6 +154,33 @@ try {
             if ($null -eq $item) { continue }
             if (($item.Attributes -band [IO.FileAttributes]::Directory) -eq 0 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "A package directory became unsafe during rollback: $directory" }
             if (@(Get-ChildItem -LiteralPath $directory -Force).Count -eq 0) { [IO.Directory]::Delete($directory, $false) }
+        }
+    }
+
+    if ($Operation -eq 'Commit') {
+        # This DAC was shipped by the verified .NET 10.0.12 BeamKeep alpha.
+        # Retire only that exact file and keep anything modified or unrecognized.
+        $retiredName = 'mscordaccore_amd64_amd64_10.0.1226.42308.dll'
+        $retiredHash = '86C29A7B945525135DE16C3DCB71E3B8517848C459CBB21395B352D4E6BBA09C'
+        $retiredPath = Get-SafeTarget $retiredName
+        $retired = Get-ExistingItem $retiredPath
+        if ($retired -and ($retired.Attributes -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint)) -eq 0) {
+            $publishedFiles = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($FileListPath))
+            if ($publishedFiles.file -inotcontains $retiredName) {
+                for ($directory = [IO.DirectoryInfo]::new($root); $null -ne $directory; $directory = $directory.Parent) {
+                    if (([IO.File]::GetAttributes($directory.FullName) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                        throw 'An install directory is redirected during upgrade cleanup.'
+                    }
+                }
+                if ((Get-RegularFileSha256 $retiredPath) -ceq $retiredHash) {
+                    $retiredBackup = [IO.Path]::Combine($backup, $retiredName)
+                    [IO.File]::Move($retiredPath, $retiredBackup)
+                    if ((Get-RegularFileSha256 $retiredBackup) -cne $retiredHash) {
+                        [IO.File]::Move($retiredBackup, $retiredPath)
+                        throw 'The retired runtime file changed during upgrade cleanup.'
+                    }
+                }
+            }
         }
     }
 

@@ -5,7 +5,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $ledger = Join-Path $root 'docs\REQUIREMENTS_LEDGER.md'
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'tests') -Recurse -Filter '*.cs' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }) +
-    @(Get-ChildItem -LiteralPath (Join-Path $root 'extension\test') -Filter '*.mjs')
+    @(Get-ChildItem -LiteralPath (Join-Path $root 'extension\test') -Filter '*.mjs') +
+    @(Get-Item -LiteralPath (Join-Path $PSScriptRoot 'test-installer-helpers.ps1'))
 $corpus = ($sources | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
 $problems = New-Object System.Collections.Generic.List[string]
 $ids = @{}
