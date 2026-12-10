@@ -160,7 +160,7 @@ const server = http.createServer((req, res) => {
             window.stateRequests++;
             return window.expireChoice
               ? { status: 'rejected', message: 'Expired', destinations: [] }
-              : { status: 'needsDestination', message: 'Choose', destinations: [{ id: 'notes', label: 'Notes' }, { id: 'log', label: 'Log' }] };
+              : { status: 'needsDestination', message: 'Choose a configured destination within two minutes.', destinations: [{ id: 'notes', label: 'Notes' }, { id: 'log', label: 'Log' }] };
           } }
         };
       });
