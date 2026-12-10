@@ -83,7 +83,12 @@ public sealed partial class SettingsWindow
                 result.Text = reason + " → " + decision.Destination!.Label;
             }
             else if (decision.Status == RoutingStatus.NeedsDestination) result.Text = "Choose in browser";
-            else Ui.Error(result, "Enter a complete HTTP or HTTPS page address to preview routing.");
+            else
+            {
+                Ui.Error(result, "Enter a complete HTTP or HTTPS page address to preview routing.");
+                return;
+            }
+            Ui.Announce(result);
         })));
         content.Children.Add(Ui.Disclosure("Preview a website", preview));
     }
@@ -141,9 +146,11 @@ public sealed partial class SettingsWindow
                     var candidate = new RoutingRule(existing?.Id ?? "", canonical, includeSubs, (destinations.SelectedItem as DestinationProfile)?.Id ?? "", existing?.Enabled ?? true);
                     if (DescribeRuleOverlap(candidate, targetIndex, Config.Routing.Rules) is { } overlapMessage)
                     {
+                        bool changed = warning.Visibility != Visibility.Visible || warning.Text != overlapMessage;
                         warning.Text = overlapMessage;
                         warning.Foreground = SystemParameters.HighContrast ? Ui.Ink : Ui.Brush("#8A5A00");
                         warning.Visibility = Visibility.Visible;
+                        if (changed) Ui.Announce(warning);
                     }
                     else warning.Visibility = Visibility.Collapsed;
                 }

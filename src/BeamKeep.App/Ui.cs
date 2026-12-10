@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -73,9 +74,16 @@ internal static partial class Ui
         AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
         parent.Children.Add(text); return text;
     }
-    public static void Error(TextBlock target, string message)
+    public static void Announce(TextBlock target)
     {
+        if (target.IsLoaded && target.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(target)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+    public static void Error(TextBlock target, string message, bool announce = true)
+    {
+        bool changed = target.Visibility != Visibility.Visible || target.Text != message;
         target.Text = message; target.Visibility = Visibility.Visible;
         target.Foreground = SystemParameters.HighContrast ? Ink : Brush("#933B35");
+        if (announce && changed) Announce(target);
     }
 }

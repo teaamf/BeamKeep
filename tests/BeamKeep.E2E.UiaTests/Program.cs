@@ -88,8 +88,10 @@ internal static class Program
             check(WaitForText(win, "Where to?", 5000) is not null, "empty home displays Where to?");
 
             // First-run Reload must not show an error banner.
-            ClickButton(win, "Reload settings");
-            check(WaitForText(win, "No saved settings yet · Ready for setup", 5000) is not null,
+            const string emptyReload = "No saved settings yet · Ready for setup";
+            check(ReceivesLiveRegionUpdate(win, emptyReload, () => ClickButton(win, "Reload settings")),
+                "desktop UI Automation receives the reload status event");
+            check(WaitForText(win, emptyReload, 5000) is not null,
                 "first-run Reload resets cleanly without error");
 
             // Visit Quick capture while unconfigured.
@@ -177,7 +179,8 @@ internal static class Program
             // 2. Places: ExistingNote Check destination label + persisted destination-checks.json + removable test capture
             ClickButton(win, "Places · Destinations");
             var configBytesBeforeCheck = File.ReadAllBytes(store.ConfigurationPath);
-            ClickButton(win, "Check destination · Existing Log");
+            check(ReceivesLiveRegionUpdate(win, "Existing Log · Note found · No write test", () => ClickButton(win, "Check destination · Existing Log")),
+                "desktop UI Automation receives the destination check result event");
             check(WaitForTextContains(win, "Note found · No write test", 8000) is not null,
                 "ExistingNote Check destination displays 'Note found · No write test' with Last checked timestamp");
             var checksPath = Path.Combine(dataDir, "destination-checks.json");
@@ -225,12 +228,17 @@ internal static class Program
 
             // Routing preview & reset on URL edit
             ExpandSection(win, "Preview a website");
-            ClickButton(win, "Preview");
+            check(ReceivesLiveRegionUpdate(win, "Rule 1 → New Notes", () => ClickButton(win, "Preview")),
+                "desktop UI Automation receives the routing preview result event");
             check(WaitForTextContains(win, "Rule 1 → New Notes", 5000) is not null, "Routing Preview displays matched rule");
             var previewUrlBox = WaitForControl(win, ControlType.Edit, "Page URL", 5000);
             SetEditText(previewUrlBox!, "https://changed.example/");
             Thread.Sleep(250);
             check(FindTextContains(win, "Rule 1 → New Notes") is null, "Routing Preview clears stale result when URL is edited");
+            SetEditText(previewUrlBox!, "invalid address");
+            check(ReceivesLiveRegionUpdate(win, "Enter a complete HTTP or HTTPS page address to preview routing.",
+                () => ClickButton(win, "Preview"), repeat: () => ClickButton(win, "Preview")),
+                "desktop UI Automation receives inline validation without repeating unchanged errors");
 
             // 4. Browser readiness check (injected probe) & context-aware setup disclosure
             ClickButton(win, "Browser setup");
@@ -255,7 +263,8 @@ internal static class Program
             var titleBox = WaitForControl(win, ControlType.Edit, "Title (optional)", 5000);
             SetEditText(passageBox!, "UIA Quick Capture Body");
             SetEditText(titleBox!, "UIA Desktop Note");
-            ClickButton(win, "Save note");
+            check(ReceivesLiveRegionUpdate(win, "Saved locally to New Notes", () => ClickButton(win, "Save note")),
+                "desktop UI Automation receives the confirmed local save event");
             check(WaitForTextContains(win, "Saved locally to New Notes", 8000) is not null,
                 "Quick capture saves note locally without URL");
             var qcFiles = Directory.GetFiles(@"\\?\" + newFolder, "capture-*.md");
@@ -796,6 +805,34 @@ internal static class Program
     private static void InvokeElement(AutomationElement element)
     {
         ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+    }
+
+    private static bool ReceivesLiveRegionUpdate(AutomationElement root, string expected, Action trigger, Action? repeat = null)
+    {
+        int matches = 0;
+        AutomationEventHandler handler = (sender, _) =>
+        {
+            try
+            {
+                if (sender is AutomationElement element && element.Current.Name == expected)
+                    Interlocked.Increment(ref matches);
+            }
+            catch (ElementNotAvailableException) { }
+        };
+        var liveRegionEvent = AutomationElementIdentifiers.LiveRegionChangedEvent;
+        Automation.AddAutomationEventHandler(liveRegionEvent, root, TreeScope.Descendants, handler);
+        try
+        {
+            trigger();
+            if (!SpinWait.SpinUntil(() => Volatile.Read(ref matches) > 0, TimeSpan.FromSeconds(6))) return false;
+            if (repeat is null) return true;
+            repeat();
+            return !SpinWait.SpinUntil(() => Volatile.Read(ref matches) > 1, TimeSpan.FromMilliseconds(750));
+        }
+        finally
+        {
+            Automation.RemoveAutomationEventHandler(liveRegionEvent, root, handler);
+        }
     }
 
     private static AutomationElement? WaitForControl(AutomationElement root, ControlType type, string name, int timeoutMs)

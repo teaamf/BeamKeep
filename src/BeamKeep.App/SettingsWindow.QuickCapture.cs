@@ -117,7 +117,7 @@ public sealed partial class SettingsWindow
             catch (ExternalException)
             {
                 DiagnosticLog.Record(store.DataDirectory, "app", "clipboard.busy", durationMs: ElapsedMs(started));
-                Ui.Error(feedback, "Clipboard is busy in another app. Try again.");
+                Ui.Error(feedback, "Clipboard is busy in another app. Try again.", announce: false);
                 quickCaptureFeedback = (feedback.Text, true);
                 Notify("Clipboard is busy in another app. Try again.", true);
             }
@@ -144,6 +144,7 @@ public sealed partial class SettingsWindow
             feedback.Visibility = Visibility.Visible;
             feedback.Foreground = Ui.Muted;
             feedback.Text = "Saving locally…";
+            Ui.Announce(feedback);
 
             Guid opId = Guid.NewGuid();
             long started = Stopwatch.GetTimestamp();

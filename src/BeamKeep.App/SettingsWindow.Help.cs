@@ -92,6 +92,7 @@ public sealed partial class SettingsWindow
             readinessFeedback.Visibility = Visibility.Visible;
             readinessFeedback.Foreground = Ui.Muted;
             readinessFeedback.Text = "Checking browser setup…";
+            Ui.Announce(readinessFeedback);
             chromeLine.Visibility = Visibility.Collapsed;
             edgeLine.Visibility = Visibility.Collapsed;
             long started = Stopwatch.GetTimestamp();
@@ -220,7 +221,7 @@ public sealed partial class SettingsWindow
                 string detail = ex is BeamKeepException bk ? bk.Code : ErrorCodes.InvalidConfiguration;
                 DiagnosticLog.Record(store.DataDirectory, "app", "settings.previous-restore-failed", durationMs: ElapsedMs(started), detailCode: detail);
                 Ui.Error(recoveryFeedback, "Previous settings could not be restored. Your files on disk were preserved.");
-                Notify("Previous settings could not be restored", true);
+                Notify("Previous settings could not be restored", true, announce: false);
             }
         });
         restorePrev.IsEnabled = prevSummary.Valid;
@@ -246,7 +247,7 @@ public sealed partial class SettingsWindow
                 string detail = ex is BeamKeepException bk ? bk.Code : ErrorCodes.InvalidConfiguration;
                 DiagnosticLog.Record(store.DataDirectory, "app", "settings.corrupt-archive-failed", durationMs: ElapsedMs(started), detailCode: detail);
                 Ui.Error(recoveryFeedback, "Unreadable settings could not be archived. Existing files are preserved.");
-                Notify("Unreadable settings could not be archived", true);
+                Notify("Unreadable settings could not be archived", true, announce: false);
             }
         }, danger: true);
         quarantineBtn.IsEnabled = editor.LoadError is not null;

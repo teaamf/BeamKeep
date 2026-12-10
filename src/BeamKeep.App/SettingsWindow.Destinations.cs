@@ -135,6 +135,7 @@ public sealed partial class SettingsWindow
                 checkResult.Visibility = Visibility.Visible;
                 checkResult.Foreground = Ui.Muted;
                 checkResult.Text = "Checking…";
+                Ui.Announce(checkResult);
                 long checkStarted = Stopwatch.GetTimestamp();
                 try
                 {
@@ -173,7 +174,9 @@ public sealed partial class SettingsWindow
                         timestampSaved = false;
                         DiagnosticLog.Record(store.DataDirectory, "app", "checks.save-failed", durationMs: ElapsedMs(recordStarted), detailCode: ex is BeamKeepException bk ? bk.Code : null);
                     }
-                    destinationChecks[destination.Id] = new(checkedAt, timestampSaved ? message : message + " · Timestamp not saved", problem);
+                    string checkMessage = timestampSaved ? message : message + " · Timestamp not saved";
+                    destinationChecks[destination.Id] = new(checkedAt, checkMessage, problem);
+                    Notify($"{destination.Label} · {checkMessage}", problem);
                 }
                 finally
                 {
@@ -217,6 +220,7 @@ public sealed partial class SettingsWindow
                     testResult.Visibility = Visibility.Visible;
                     testResult.Foreground = Ui.Muted;
                     testResult.Text = "Writing test note…";
+                    Ui.Announce(testResult);
                     long started = Stopwatch.GetTimestamp();
                     try
                     {

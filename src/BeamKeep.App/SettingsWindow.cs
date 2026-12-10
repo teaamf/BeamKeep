@@ -226,9 +226,10 @@ public sealed partial class SettingsWindow : Window
     {
         content.Children.Add(Ui.Text(title, 30, true)); if (description is not null) content.Children.Add(Ui.Text(description, 14, muted: true));
     }
-    void Notify(string message, bool problem = false)
+    void Notify(string message, bool problem = false, bool announce = true)
     {
         status.Text = message; status.Foreground = problem && !SystemParameters.HighContrast ? Ui.Brush("#933B35") : Ui.Muted;
+        if (announce) Ui.Announce(status);
     }
     static int ElapsedMs(long startedTimestamp) =>
         (int)Math.Clamp(Stopwatch.GetElapsedTime(startedTimestamp).TotalMilliseconds, 0d, int.MaxValue);
@@ -247,7 +248,7 @@ public sealed partial class SettingsWindow : Window
         catch (ExternalException)
         {
             DiagnosticLog.Record(store.DataDirectory, "app", "clipboard.busy", durationMs: ElapsedMs(started));
-            if (inlineFeedback is not null) Ui.Error(inlineFeedback, busyMessage);
+            if (inlineFeedback is not null) Ui.Error(inlineFeedback, busyMessage, announce: false);
             Notify(busyMessage, true);
             return false;
         }
@@ -293,13 +294,13 @@ public sealed partial class SettingsWindow : Window
         {
             DiagnosticLog.Record(store.DataDirectory, "app", "settings.save-failed", durationMs: ElapsedMs(started), detailCode: ex.Code);
             string error = SettingsMessages.SaveRefused(ex.Code, editor.CanSave);
-            if (inline is not null) Ui.Error(inline, error); Notify(error, true); return false;
+            if (inline is not null) Ui.Error(inline, error, announce: false); Notify(error, true); return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OverflowException)
         {
             DiagnosticLog.Record(store.DataDirectory, "app", "settings.save-failed", durationMs: ElapsedMs(started));
             const string error = SettingsMessages.SaveFailed;
-            if (inline is not null) Ui.Error(inline, error); Notify(error, true); return false;
+            if (inline is not null) Ui.Error(inline, error, announce: false); Notify(error, true); return false;
         }
     }
 }
