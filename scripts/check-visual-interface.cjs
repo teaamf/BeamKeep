@@ -147,13 +147,20 @@ const server = http.createServer((req, res) => {
       const keyboardPage = await context.newPage();
       await keyboardPage.addInitScript(() => {
         window.stateRequests = 0;
+        window.chooserActions = [];
         window.chrome = {
           commands: { getAll: async () => [{ name: 'capture-selection', shortcut: 'Alt+Shift+U' }] },
-          runtime: { sendMessage: async () => {
+          runtime: { sendMessage: async message => {
+            if (message.type !== 'state') {
+              window.chooserActions.push(message);
+              return message.type === 'cancel'
+                ? { status: 'ready', message: 'Pending selection discarded.', destinations: [] }
+                : { status: 'confirmed', message: 'Saved locally', destinations: [] };
+            }
             window.stateRequests++;
             return window.expireChoice
               ? { status: 'rejected', message: 'Expired', destinations: [] }
-              : { status: 'needsDestination', message: 'Choose', destinations: [{ id: 'notes', label: 'Notes' }] };
+              : { status: 'needsDestination', message: 'Choose', destinations: [{ id: 'notes', label: 'Notes' }, { id: 'log', label: 'Log' }] };
           } }
         };
       });
@@ -164,6 +171,14 @@ const server = http.createServer((req, res) => {
       assert.equal(await keyboardPage.locator('#shortcut-keys').textContent(), 'Alt+Shift+U');
       await keyboardPage.keyboard.press('Tab');
       assert.equal(await choice.evaluate(el => document.activeElement === el), true, 'first Tab should reach the destination');
+      const log = keyboardPage.getByRole('button', { name: 'Log', exact: true });
+      await keyboardPage.keyboard.press('ArrowDown');
+      assert.equal(await log.evaluate(el => document.activeElement === el), true, 'Down Arrow should move to the next destination');
+      assert.equal(await log.evaluate(el => el.matches(':focus-visible')), true, 'arrow navigation should retain the keyboard focus indicator');
+      await keyboardPage.locator('body').screenshot({ path: path.join(out, 'screenshots/popup-chooser-keyboard' + (forcedColors === 'active' ? '-contrast' : '') + '.png') });
+      await keyboardPage.keyboard.press('ArrowUp');
+      assert.equal(await choice.evaluate(el => document.activeElement === el), true, 'Up Arrow should move to the previous destination');
+      assert.deepEqual(await keyboardPage.evaluate(() => window.chooserActions), [], 'moving focus should not send a capture');
       const stateRequests = await keyboardPage.evaluate(() => window.stateRequests);
       await keyboardPage.waitForFunction(count => window.stateRequests > count, stateRequests);
       assert.equal(await choice.evaluate(el => document.activeElement === el), true, 'unchanged polling should preserve destination focus');
@@ -171,9 +186,26 @@ const server = http.createServer((req, res) => {
       await keyboardPage.waitForFunction(() => document.activeElement.id === 'result-title');
       await keyboardPage.keyboard.press('Tab');
       assert.equal(await keyboardPage.locator('summary').evaluate(el => document.activeElement === el), true, 'Tab should reach the explanation after expiration');
+      await keyboardPage.reload();
+      await choice.waitFor();
+      await keyboardPage.keyboard.press('Tab');
+      await keyboardPage.keyboard.press('ArrowDown');
+      await keyboardPage.keyboard.press('Enter');
+      await keyboardPage.getByRole('heading', { name: 'Saved locally', exact: true }).waitFor();
+      assert.deepEqual(await keyboardPage.evaluate(() => window.chooserActions), [{ type: 'choose', id: 'log' }]);
+
+      await keyboardPage.reload();
+      await choice.waitFor();
+      await keyboardPage.keyboard.press('Tab');
+      await keyboardPage.keyboard.press('Escape');
+      await keyboardPage.getByRole('heading', { name: 'Ready', exact: true }).waitFor();
+      assert.deepEqual(await keyboardPage.evaluate(() => window.chooserActions), [{ type: 'cancel' }]);
+      assert.equal(await keyboardPage.locator('#result-title').evaluate(el => document.activeElement === el), true, 'focus should move to the result after cancelling');
+      await keyboardPage.keyboard.press('Escape');
+      assert.deepEqual(await keyboardPage.evaluate(() => window.chooserActions), [{ type: 'cancel' }], 'Escape should only cancel an open chooser');
       await context.close();
     }
-    fs.writeFileSync(path.join(out, 'popup-visual-checks.json'), JSON.stringify({ browser: browser.version(), browserKind: 'Chrome for Testing', nativeDelivery: false, stableQualification: false, results, longNamesFit: true, keyboardFocusAfterExpiry: true, reassignedShortcutDisplayed: true }, null, 2));
-    console.log(`PASS ${results.length} rendered popup fixtures, normal/forced colors, full recovery details, #check visibility, 44px targets and long-name layout. Synthetic UI evidence only.`);
+    fs.writeFileSync(path.join(out, 'popup-visual-checks.json'), JSON.stringify({ browser: browser.version(), browserKind: 'Chrome for Testing', nativeDelivery: false, stableQualification: false, results, longNamesFit: true, keyboardFocusAfterExpiry: true, keyboardChoiceAndCancel: true, reassignedShortcutDisplayed: true }, null, 2));
+    console.log(`PASS ${results.length} rendered popup fixtures, normal/forced colors, keyboard choice and cancellation, visible focus, recovery details, 44px targets and long-name layout. Synthetic UI evidence only.`);
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });

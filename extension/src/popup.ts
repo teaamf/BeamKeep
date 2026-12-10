@@ -68,5 +68,20 @@ async function update(message:{type:string;id?:string}){
 cancel.onclick=()=>void update({type:'cancel'});
 check.onclick=()=>void update({type:'handshake'});
 recover.onclick=()=>void update({type:'status'});
+document.onkeydown = event => {
+ if (cancel.hidden || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+ if (event.key === 'Escape') {
+  event.preventDefault();
+  if (!event.repeat) cancel.click();
+  return;
+ }
+ if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+ const buttons = Array.from(choices.querySelectorAll<HTMLButtonElement>('button:enabled'));
+ const focused = buttons.findIndex(button => button === document.activeElement);
+ if (focused === -1) return;
+ event.preventDefault();
+ const offset = event.key === 'ArrowDown' ? 1 : -1;
+ buttons[(focused + offset + buttons.length) % buttons.length].focus();
+};
 void update({type:'state'});
 void showCaptureShortcut();
