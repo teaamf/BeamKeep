@@ -1,4 +1,0 @@
-interface:
-  display_name: "BeamKeep Development"
-  short_description: "Build, test, and review BeamKeep changes"
-  default_prompt: "Use $beamkeep-development to complete this BeamKeep engineering task and report the verification results."
